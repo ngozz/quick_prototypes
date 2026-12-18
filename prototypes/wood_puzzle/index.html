@@ -18,13 +18,13 @@
   .veil { position: fixed; inset: 0; z-index: 3; background: rgba(60, 62, 84, .45); display: none; align-items: center; justify-content: center; padding: 20px; }
   .veil.on { display: flex; }
   #end { align-items: flex-end; background: none; pointer-events: none; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
-  .card { pointer-events: auto; background: #f6f4f1; border-radius: 22px; padding: 22px; width: min(100%, 350px); box-shadow: 0 10px 30px rgba(50, 50, 80, .35); }
+  .card { pointer-events: auto; background: #f6f4f1; border-radius: 22px; padding: 22px; width: min(100%, 350px); max-height: 100%; overflow-y: auto; box-shadow: 0 10px 30px rgba(50, 50, 80, .35); }
   .card h2 { font-size: 21px; margin-bottom: 6px; }
   .card p { font-size: 15px; line-height: 1.4; margin-bottom: 16px; font-family: system-ui, sans-serif; }
-  .row { margin: 14px 0 16px; }
+  .row { margin: 12px 0; }
   .row span { display: block; font-size: 14px; font-weight: 700; margin-bottom: 6px; }
   .seg { display: flex; background: #dcdbe2; border-radius: 12px; padding: 3px; }
-  .seg button { flex: 1; height: 42px; border-radius: 10px; background: none; font-size: 14px; font-weight: 700; }
+  .seg button { flex: 1; height: 40px; border-radius: 10px; background: none; font-size: 14px; font-weight: 700; }
   .seg button[aria-pressed=true] { background: #fff; color: #23507f; box-shadow: 0 1px 3px rgba(50, 50, 80, .3); }
   .main { width: 100%; height: 48px; border-radius: 14px; background: #2f6fb5; color: #fff; font-weight: 700; font-size: 16px; }
 </style>
@@ -44,6 +44,10 @@
     <button data-v="rope">Ropes</button><button data-v="number">Numbers</button></div></div>
   <div class="row"><span>Docked piece, once its slot opens</span><div class="seg" data-opt="dock">
     <button data-v="wait">Waits for me</button><button data-v="auto">Flies up</button></div></div>
+  <div class="row"><span>When all dock slots are full</span><div class="seg" data-opt="full">
+    <button data-v="stuck">Lose if stuck</button><button data-v="lose">Lose at once</button></div></div>
+  <div class="row"><span>Covered pieces</span><div class="seg" data-opt="look">
+    <button data-v="outline">Outline</button><button data-v="faint">Faint</button><button data-v="both">Both</button></div></div>
   <div class="row"><span>Sound</span><div class="seg" data-opt="sound">
     <button data-v="on">On</button><button data-v="off">Off</button></div></div>
   <button class="main" id="close">Done</button>

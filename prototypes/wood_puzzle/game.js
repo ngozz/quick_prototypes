@@ -19,11 +19,18 @@ const FLOOR = -14, TRAY_Z = FLOOR + 6;                     // height of the page
 const TILT = 21 * Math.PI / 180;                           // camera lean that shows the pieces' sides
 const PIN_Z = 20;                                          // pins float just above placed pieces
 const LOOKAHEAD = 2;                                       // pins shown after the open one
-const GUIDE_COLORS = [0x1f86ff, 0xc233d6];                 // deliberately not colours used by any piece
+const ROPE_COLOR = 0x8f8e98;                               // neutral: only the pin on an open slot carries colour
+// How covered pieces look. mix: how far they sink into the tray colour, grey: how much colour they lose,
+// edge: white outline on the pieces you can take.
+const LOOKS = {
+  outline: { mix: .5, grey: .25, edge: true },
+  faint: { mix: .78, grey: .3, edge: false },
+  both: { mix: .78, grey: .3, edge: true },
+};
 const COLORS = { page: 0xc9cad6, frame: 0xaeb0c0, board: 0xefebe6, locked: 0xd9d3cd, open: 0x8b8488,
   dock: 0xe9dccb, dockSide: 0xc9b79f, slot: 0xbfae9a, tray: 0xb9bbcb };
 
-const opts = Object.assign({ control: 'tap', guide: 'rope', dock: 'wait', sound: 'on' }, load());
+const opts = Object.assign({ control: 'tap', guide: 'rope', dock: 'wait', full: 'stuck', look: 'both', sound: 'on' }, load());
 function load() { try { return JSON.parse(localStorage.woodPuzzle || '{}'); } catch { return {}; } }
 function save() { try { localStorage.woodPuzzle = JSON.stringify(opts); } catch { /* private mode */ } }
 
@@ -187,12 +194,30 @@ const slots = L.pieces.map(p => {
   return { plug, ring, at, open: false, anchor: slotAt({ x: p.anchor[0], y: p.anchor[1] }) };
 });
 
+const tray = { value: new THREE.Color(COLORS.tray).convertLinearToSRGB() }, look = { value: new THREE.Vector2() };
+function coverable(mat) {
+  const fade = { value: 0 };
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { uFade: fade, uLook: look, uTray: tray });
+    sh.fragmentShader = 'uniform float uFade; uniform vec2 uLook; uniform vec3 uTray;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', `
+      vec3 c = gl_FragColor.rgb;
+      c = mix(c, vec3(dot(c, vec3(.3, .59, .11))), uLook.y * uFade);
+      gl_FragColor.rgb = mix(c, uTray, uLook.x * uFade);
+      #include <dithering_fragment>`);
+  };
+  return fade;
+}
+
 const pieces = L.pieces.map((p, id) => {
   const uvAt = (x, y) => [(p.x + x / S) / 1024, (p.y - y / S) / 1024];
-  const mat = matte(0xffffff, { map: texture, vertexColors: true, roughness: .62, emissive: COLORS.tray, emissiveIntensity: 0 });
+  const mat = matte(0xffffff, { map: texture, vertexColors: true, roughness: .62 });
+  const cover = coverable(mat);
   const m = mesh(slab(outlineOf(p), THICK, BEVEL, uvAt), mat, { cast: true });
   m.userData.id = id;
-  return { id, p, m, mat, state: 'tray', slot: -1, fade: 0, level: 0 };
+  const edge = new THREE.Mesh(band(outlineOf(p), -1, 2.2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }));
+  edge.position.z = THICK + .3;                            // rim around the top, like a sticker border
+  m.add(edge);
+  return { id, p, m, mat, cover, edge, state: 'tray', slot: -1, fade: 0, level: 0 };
 });
 const above = i => L.pieces[i].above;                      // pieces lying on top of piece i
 L.pile.forEach(i => {                                      // a piece rests on the highest piece below it
@@ -201,15 +226,15 @@ L.pile.forEach(i => {                                      // a piece rests on t
 
 /** Tray data says where a piece should APPEAR, so stacked pieces are slid along the line of sight. */
 function homeOf(pc) {
-  const [tx, ty, rot] = pc.p.tray, rise = pc.level * STACK;
+  const [tx, ty] = pc.p.tray, rise = pc.level * STACK;
   const flat = V(TRAY.left + tx, TRAY.top + ty, TRAY_Z), toCam = camera.position.clone().sub(flat);
-  return { pos: flat.addScaledVector(toCam, rise / toCam.z), rot: -rot * Math.PI / 180, scale: 1 };
+  return { pos: flat.addScaledVector(toCam, rise / toCam.z), scale: 1 };
 }
-const dockPose = pc => ({ pos: dockSlot(pc.slot), rot: -pc.p.dockRot * Math.PI / 180, scale: L.dockScale / S });
-const slotPose = pc => ({ pos: slots[pc.id].at.clone().setZ(SUNK + .2), rot: 0, scale: 1 });
+const dockPose = pc => ({ pos: dockSlot(pc.slot), scale: L.dockScale / S });
+const slotPose = pc => ({ pos: slots[pc.id].at.clone().setZ(SUNK + .2), scale: 1 });
 const poseOf = pc => pc.state === 'placed' ? slotPose(pc) : pc.state === 'dock' ? dockPose(pc) : homeOf(pc);
 function applyPose(pc, pose) {
-  pc.m.position.copy(pose.pos); pc.m.rotation.z = pose.rot; pc.m.scale.setScalar(pose.scale);
+  pc.m.position.copy(pose.pos); pc.m.scale.setScalar(pose.scale);
 }
 
 // ------------------------------------------------------------------ animation
@@ -243,12 +268,11 @@ function tween(key, ms, step, done, delay = 0) {
 const easeOut = k => 1 - (1 - k) ** 3, inOut = k => k < .5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2;
 
 function moveTo(pc, pose, ms, lift, done) {
-  const p0 = pc.m.position.clone(), r0 = pc.m.rotation.z, s0 = pc.m.scale.x;
+  const p0 = pc.m.position.clone(), s0 = pc.m.scale.x;
   tween(pc, ms, k => {
     const e = inOut(k);
     pc.m.position.lerpVectors(p0, pose.pos, e);
     pc.m.position.z += Math.sin(Math.PI * e) * lift;
-    pc.m.rotation.z = r0 + (pose.rot - r0) * e;
     pc.m.scale.setScalar(s0 + (pose.scale - s0) * e);
   }, done);
 }
@@ -307,6 +331,7 @@ function refuse(pc) {
 function checkEnd() {
   if (over) return;
   if (pieces.every(p => p.state === 'placed')) return finish(true);
+  if (opts.full === 'lose' && freeDockSlot() < 0) return finish(false);
   if (opts.dock === 'auto') { const d = docked().find(p => isOpen(p.id)); if (d) return place(d); }
   if (freeDockSlot() < 0 && !openSlots().some(i => isFree(pieces[i]))) finish(false);
 }
@@ -320,7 +345,8 @@ function finish(won) {
     });
   } else docked().forEach(d => shake(d, 5));
   $('endTitle').textContent = won ? 'Picture complete!' : 'Dock is full';
-  $('endText').textContent = won ? `Finished in ${moves} moves.` : 'No free piece fits an open slot.';
+  $('endText').textContent = won ? `Finished in ${moves} moves.`
+    : opts.full === 'lose' ? 'All five slots were filled.' : 'No free piece fits an open slot.';
   endTimer = setTimeout(() => $('end').classList.add('on'), won ? 1300 : 500);
 }
 
@@ -329,7 +355,7 @@ function refresh() {
   const open = openSlots();
   slots.forEach((s, i) => {
     s.ring.visible = open.includes(i);
-    if (s.ring.visible) s.ring.material.color.set(guideColor(i));
+    if (s.ring.visible) s.ring.material.color.copy(accents[i]);
     if (s.open || !(s.ring.visible || isPlaced(i))) return;
     s.open = true;
     const color = s.plug.material.color, from = color.clone(), to = new THREE.Color(COLORS.open);
@@ -337,32 +363,47 @@ function refresh() {
   });
   pieces.forEach(pc => {
     const f0 = pc.fade, f = pc.state === 'tray' && isCovered(pc.id) ? 1 : 0;
-    if (f === f0) return;
+    if (f === f0) { setFade(pc, f); return; }
     pc.fade = f;
     tween(pc.mat, 260, k => setFade(pc, f0 + (f - f0) * k));
   });
   drawGuide();
   $('count').textContent = `${pieces.filter(p => p.state === 'placed').length} / ${N}`;
 }
-function setFade(pc, f) { pc.mat.color.setScalar(1 - .42 * f); pc.mat.emissiveIntensity = .24 * f; }
-const guideColor = i => GUIDE_COLORS[opts.guide === 'rope' ? L.ropes.findIndex(r => r.includes(i)) : 0];
+function setFade(pc, f) {
+  pc.cover.value = f;
+  pc.edge.material.opacity = 1 - f;
+  pc.edge.visible = f < 1 && pc.state === 'tray' && LOOKS[opts.look].edge;
+}
+function applyLook() {
+  const l = LOOKS[opts.look];
+  look.value.set(l.mix, l.grey);
+  pieces.forEach(pc => setFade(pc, pc.fade));
+  redraw();
+}
+/** Accent for a slot: the colour of its piece, made a little livelier so it reads as a signal. */
+const accents = L.pieces.map(p => {
+  const c = new THREE.Color(p.color), hsl = c.getHSL({}, THREE.SRGBColorSpace);
+  return c.setHSL(hsl.h, Math.min(1, hsl.s * 1.15), Math.min(.72, Math.max(.46, hsl.l * 1.08)), THREE.SRGBColorSpace);
+});
 
 // ------------------------------------------------------------------ guides: ropes with pins, or numbers
 const guide = new THREE.Group();
 scene.add(guide);
 const pinGeo = new THREE.CircleGeometry(1, 40), badgeGeo = new THREE.PlaneGeometry(1, 1);
 const ink = color => new THREE.MeshBasicMaterial({ color });   // unlit: the rope and pins are flat 2D graphics
-const white = ink(0xffffff), pinOff = ink(0x8d8c9b), guideInk = GUIDE_COLORS.map(ink);
+const white = ink(0xffffff), dark = ink(0x5d5b66), ropeInk = ink(ROPE_COLOR), pinOff = ink(0xc9c8cf), pinOn = accents.map(ink);
 const fronts = [null, null];                               // slot each rope's open pin was last seen on
 const badges = new Map();
-function badge(n, hot) {
+function badge(n, hot, i) {
   const key = n + (hot ? '!' : '');
   if (!badges.has(key)) {
     const c = document.createElement('canvas'), g = c.getContext('2d');
     c.width = c.height = 96;
-    g.fillStyle = hot ? '#1f86ff' : '#8f8d99';
+    const [r, gr, b] = accents[i].clone().convertLinearToSRGB().toArray(), light = .3 * r + .59 * gr + .11 * b > .6;
+    g.fillStyle = hot ? '#' + accents[i].getHexString() : '#8f8d99';
     g.beginPath(); g.arc(48, 48, 44, 0, 7); g.fill();
-    g.fillStyle = '#fff'; g.font = '700 54px "Segoe UI", system-ui, sans-serif';
+    g.fillStyle = hot && light ? '#33220a' : '#fff'; g.font = '700 54px "Segoe UI", system-ui, sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, 48, 52);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
@@ -381,9 +422,9 @@ function line(curve, width, z) {
   });
   return buffer(pos, null, idx);
 }
-function pinMark(mat, size) {
+function pinMark(mat, size, rim) {
   const g = new THREE.Group();
-  [[white, size + 2, .8], [mat, size, 1.2]].forEach(([m, r, z]) => {
+  [[rim, size + 1.4, .8], [mat, size, 1.2]].forEach(([m, r, z]) => {
     const d = new THREE.Mesh(pinGeo, m);
     d.scale.setScalar(r); d.position.z = z; g.add(d);
   });
@@ -401,7 +442,7 @@ function drawGuide() {
     const open = openSlots();
     L.numbers.forEach((i, k) => {
       if (isPlaced(i)) return;
-      const hot = open.includes(i), b = new THREE.Mesh(badgeGeo, badge(k + 1, hot));
+      const hot = open.includes(i), b = new THREE.Mesh(badgeGeo, badge(k + 1, hot, i));
       b.position.copy(slots[i].anchor).setZ(hot ? 4 : 2);
       b.scale.setScalar(hot ? 34 : 25);
       guide.add(b);
@@ -424,14 +465,14 @@ function drawGuide() {
         path.push(mid);
       });
       const curve = new THREE.CatmullRomCurve3(path);
-      [[white, 6, 0], [guideInk[ri], 3.2, .4]].forEach(([m, width, z]) => {
+      [[white, 4.6, 0], [ropeInk, 2.2, .4]].forEach(([m, width, z]) => {
         const rope = new THREE.Mesh(line(curve, width, z), m);
         rope.userData.own = true;
         guide.add(rope);
       });
     }
     pts.forEach((p, k) => {
-      const pin = pinMark(k ? pinOff : guideInk[ri], k ? 5 : 8.5);
+      const pin = pinMark(k ? pinOff : pinOn[left[0]], k ? 4.6 : 8.5, k ? dark : white);
       pin.position.copy(p);
       guide.add(pin);
       if (k || was === null || was === left[0]) return;
@@ -497,13 +538,12 @@ function tap(pc) {
   pc.state === 'dock' ? refuse(pc) : toDock(pc);
 }
 function startDrag(e) {
-  const pc = press.pc, from = pc.m.position.clone(), r0 = pc.m.rotation.z, s0 = pc.m.scale.x;
+  const pc = press.pc, from = pc.m.position.clone(), s0 = pc.m.scale.x;
   const mine = drag = { pc, from, x: e.clientX, y: e.clientY, picked: 0, lift: e.pointerType === 'mouse' ? 0 : 46 };
   knock(260, .05, .12);
   tween(pc, 140, k => {
     if (drag !== mine) return;
     drag.picked = easeOut(k);
-    pc.m.rotation.z = r0 * (1 - drag.picked);
     pc.m.scale.setScalar(s0 + (1 - s0) * drag.picked);
     follow();
   });
@@ -563,7 +603,8 @@ segs.forEach(s => s.addEventListener('click', e => {
   opts[k] = v;
   save(); showOptions();
   if (k === 'guide') start();
-  if (k === 'dock') checkEnd();
+  if (k === 'dock' || k === 'full') checkEnd();
+  if (k === 'look') applyLook();
 }));
 $('gear').onclick = () => { showOptions(); panel.classList.add('on'); };
 $('close').onclick = () => panel.classList.remove('on');
@@ -600,6 +641,7 @@ function fit() {
 }
 addEventListener('resize', fit);
 fit();
+applyLook();
 start();
 
 // for testing from the console

@@ -6,7 +6,7 @@
 
 Usage: python tools/build_level.py [layouts_to_try | seed=N]      needs: numpy, opencv-python
 """
-import base64, json, math, os, random, sys
+import base64, json, os, random, sys
 from concurrent.futures import ProcessPoolExecutor
 import cv2
 import numpy as np
@@ -17,7 +17,7 @@ ROOT = os.path.dirname(HERE)
 # ---------------------------------------------------------------- level design
 DOCK_SLOTS = 5
 TRAY_W, TRAY_H = 560, 334      # usable tray area, in screen design units
-SLOT_W, SLOT_H = 110, 148      # usable area of one dock slot
+SLOT_W, SLOT_H = 116, 148      # usable area of one dock slot
 PICTURE_SCALE = 0.5            # design units per image pixel (same in picture and tray)
 
 # Piece names by a pixel inside each one, then the order each rope opens them.
@@ -106,25 +106,18 @@ def build_pieces():
     deep = cv2.GaussianBlur(cv2.erode(inside, disk(5)).astype(np.float32), (0, 0), 1)
     line = (deep * (1 - alpha / 255.0))[..., None]
     tex = (tex * (1 - line) + np.array([28, 52, 96]) * line).astype(np.uint8)
+    for p in pieces:                             # typical colour of each piece, used for its pin
+        m = np.zeros((1024, 1024), np.uint8)
+        cv2.fillPoly(m, [np.round(np.array(p['pts']) + [p['x'], p['y']]).astype(np.int32)], 1)
+        b, g, r = np.median(tex[m > 0], 0).astype(int)
+        p['color'] = f'#{r:02x}{g:02x}{b:02x}'
     jpg = cv2.imencode('.jpg', tex, [cv2.IMWRITE_JPEG_QUALITY, 88])[1]
     return pieces, 'data:image/jpeg;base64,' + base64.b64encode(jpg).decode()
 
 
 def fit_dock(pieces):
-    """One shared scale for every docked piece; each may lean to the angle that fits best."""
-    best = []
-    for p in pieces:
-        pts = np.array(p['pts'])
-        opts = []
-        for deg in range(-90, 91, 3):
-            a = math.radians(deg)
-            q = pts @ np.array([[math.cos(a), math.sin(a)], [-math.sin(a), math.cos(a)]])
-            w, h = np.ptp(q, 0)
-            opts.append((min(SLOT_W / w, SLOT_H / h), deg))
-        best.append(opts)
-    scale = min(max(o)[0] for o in best)
-    # among the angles that fit at that scale take the one closest to upright
-    return round(scale, 4), [min((abs(d), d) for s, d in o if s >= scale * 0.999)[1] for o in best]
+    """One shared scale at which every piece fits a dock slot, upright like in the picture."""
+    return round(min(min(SLOT_W / w, SLOT_H / h) for w, h in (np.ptp(np.array(p['pts']), 0) for p in pieces)), 4)
 
 
 # ---------------------------------------------------------------- 2. solver
@@ -184,12 +177,6 @@ def min_dock(above, guide):
 
 
 # ---------------------------------------------------------------- 3. pile
-def spin(pts, deg):
-    a = math.radians(deg)
-    c, s = math.cos(a), math.sin(a)
-    return pts @ np.array([[c, s], [-s, c]])
-
-
 def make_pile(args):
     seed, shapes = args
     rng = random.Random(seed)
@@ -202,8 +189,7 @@ def make_pile(args):
     for p in order:
         best = None
         for _ in range(26):
-            deg = rng.uniform(-32, 32)
-            q = spin(shapes[p], deg)
+            q = shapes[p]                       # pieces never turn: they lie exactly as they sit in the picture
             lo, hi = q.min(0), q.max(0)
             x, y = rng.uniform(-lo[0], TRAY_W - hi[0]), rng.uniform(-lo[1], TRAY_H - hi[1])
             m = np.zeros((H, W), np.uint8)
@@ -218,15 +204,15 @@ def make_pile(args):
                 if left.sum() < 0.28 * masks[o].sum():   # keep a readable part of every piece in view
                     cost += 4
             if best is None or cost < best[0]:
-                best = (cost, x, y, deg, m)
-        cost, x, y, deg, m = best
+                best = (cost, x, y, m)
+        cost, x, y, m = best
         if cost > 4:
             return None
         for o in masks:
             if (masks[o] & m).any():
                 above[o] |= 1 << p
             vis[o] = vis[o] & ~m
-        masks[p], vis[p], pos[p] = m, m.copy(), (round(x, 1), round(y, 1), round(deg, 1))
+        masks[p], vis[p], pos[p] = m, m.copy(), (round(x, 1), round(y, 1))
         load += m
     # a perfect player should still need 3 dock slots with ropes; numbers must be winnable too
     if min_dock(above, 'rope') != 3 or min_dock(above, 'number') not in (2, 3):
@@ -241,7 +227,7 @@ def main():
     arg = sys.argv[1] if len(sys.argv) > 1 else '1500'
     seeds = [int(arg[5:])] if arg.startswith('seed=') else range(int(arg))
     pieces, tex = build_pieces()
-    scale, lean = fit_dock(pieces)
+    scale = fit_dock(pieces)
     shapes = [np.array(p['pts']) * PICTURE_SCALE for p in pieces]
     print('pieces', len(pieces), 'points', sum(len(p['pts']) for p in pieces), 'dock scale', scale)
     with ProcessPoolExecutor(max(1, min(6, (os.cpu_count() or 2) // 2))) as ex:
@@ -256,7 +242,6 @@ def main():
     for i, p in enumerate(pieces):
         p['tray'] = pos[i]
         p['above'] = [o for o in range(N) if above[i] >> o & 1]
-        p['dockRot'] = lean[i]
     level = dict(name='Portrait', dockSlots=DOCK_SLOTS, dockScale=scale, pictureScale=PICTURE_SCALE,
                  pile=order, ropes=ROPE_IDS, numbers=NUMBER_IDS, pieces=pieces, texture=tex)
     with open(os.path.join(ROOT, 'level.js'), 'w') as f:
