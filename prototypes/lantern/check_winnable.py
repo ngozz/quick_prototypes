@@ -3,7 +3,7 @@
 Usage:
     python check_winnable.py
 
-The checker mirrors the rules in `lantern_color_mix_puzzle.html`:
+The checker mirrors the rules in `index.html`:
 - lanterns light their own cell, then all 4 cardinal directions
 - walls block beams
 - mirrors reflect beams
