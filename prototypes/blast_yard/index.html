@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#2f356e">
+<title>Blast Yard</title>
+<style>
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: #1d2044; color: #fff;
+    font-family: 'Arial Rounded MT Bold', 'Baloo 2', Nunito, 'Segoe UI', system-ui, sans-serif; font-weight: 800; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #stage { position: fixed; top: 0; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100vw, 62vh); width: min(100vw, 62dvh); overflow: hidden; touch-action: none; }
+  canvas#c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; }
+
+  #bar { position: absolute; z-index: 2; inset: 0 0 auto; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: #2f356e; display: flex; align-items: center; justify-content: space-between; }
+  #bar button { width: 46px; height: 46px; border-radius: 14px; background: #8f8cf0; box-shadow: inset 0 -4px 0 #6d69cf, inset 0 0 0 2px #c4c2ff; display: grid; place-items: center; }
+  #bar button:active { transform: translateY(1px); box-shadow: inset 0 -2px 0 #6d69cf, inset 0 0 0 2px #c4c2ff; }
+  #bar svg { width: 24px; height: 24px; }
+  #title { text-align: center; line-height: 1; }
+  #title b { display: block; font-size: 21px; letter-spacing: .02em; text-shadow: 0 2px 0 #171b47; }
+  .stars { display: inline-flex; gap: 14px; }
+  #title .stars { margin-top: 6px; padding: 2px 14px; border-radius: 12px; background: #22275a; }
+  .star { width: 20px; height: 20px; fill: none; stroke: #a9aee6; stroke-width: 2; stroke-linejoin: round; transition: transform .25s; }
+  .star.on { fill: #ffc928; stroke: #ffe58a; }
+
+  #pills { position: absolute; z-index: 2; left: 0; right: 0; top: calc(74px + env(safe-area-inset-top)); display: flex; justify-content: center; gap: 18px; pointer-events: none; }
+  .pill { height: 42px; width: 122px; border-radius: 21px; background: #fff; color: #2f356e; font-size: 22px; display: flex; align-items: center; justify-content: center; padding-left: 40px; position: relative; box-shadow: 0 4px 0 #6f77b8; font-variant-numeric: tabular-nums; }
+  .pill img { position: absolute; left: -2px; top: -13px; width: 58px; height: 58px; }
+  .pill.pop { animation: pop .28s; } .pill.no { animation: no .3s; color: #d3303a; }
+  @keyframes pop { 40% { transform: scale(1.16); } }
+  @keyframes no { 25% { transform: translateX(-7px); } 60% { transform: translateX(6px); } }
+
+  #stick { position: absolute; z-index: 1; width: 124px; height: 124px; margin: -62px; border-radius: 50%; background: rgba(30, 34, 84, .32); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .4); pointer-events: none; opacity: .75; transition: opacity .15s; }
+  #stick.on { opacity: 1; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px; border-radius: 50%; background: #fff; box-shadow: 0 4px 0 #a9aedd; opacity: .92; }
+  .hint { position: absolute; z-index: 1; pointer-events: none; font-size: 15px; line-height: 1.3; text-align: center; white-space: nowrap; transform: translateX(-50%); padding: 7px 13px; border-radius: 14px; background: rgba(24, 27, 68, .82); transition: opacity .3s; }
+  .hint.off { opacity: 0; }
+
+  .veil { position: absolute; inset: 0; z-index: 3; background: rgba(23, 26, 66, .55); display: none; align-items: center; justify-content: center; padding: 20px; }
+  .veil.on { display: flex; }
+  .card { background: #fff; color: #2f356e; border-radius: 26px; padding: 24px 22px 22px; width: min(100%, 320px); text-align: center; box-shadow: 0 6px 0 #6f77b8; animation: drop .28s cubic-bezier(.2, 1.3, .5, 1); }
+  @keyframes drop { from { transform: translateY(-24px) scale(.94); opacity: 0; } }
+  .card h2 { font-size: 26px; line-height: 1.15; }
+  .card p { font: 500 16px/1.4 system-ui, 'Segoe UI', sans-serif; margin: 6px 0 18px; color: #4d5388; }
+  .card .stars { margin: 14px 0 6px; gap: 8px; }
+  .card .star { width: 56px; height: 56px; stroke: #c3c7e6; stroke-width: 1.4; } .card .star.on { stroke: #e69a00; }
+  .go, .quiet { width: 100%; height: 52px; border-radius: 16px; font-size: 18px; }
+  .go { background: #37b24d; color: #fff; box-shadow: inset 0 -5px 0 #258a38; }
+  .quiet { background: #e6e8f7; color: #2f356e; margin-top: 10px; }
+  #levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 16px 0; }
+  #levels button { height: 58px; border-radius: 14px; background: #e6e8f7; color: #2f356e; font-size: 19px; line-height: 1.1; }
+  #levels button[aria-current=true] { background: #8f8cf0; color: #fff; }
+  #levels small { display: block; font-size: 11px; letter-spacing: 1px; color: #a26a00; height: 13px; } #levels button[aria-current=true] small { color: #ffe58a; }
+  @media (prefers-reduced-motion: reduce) { .card, .pill { animation: none !important; } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div id="bar">
+    <button id="gear" aria-label="Menu"><svg viewBox="0 0 24 24" fill="#fff"><path d="M4 5h16v3H4zM4 10.5h16v3H4zM4 16h16v3H4z"/></svg></button>
+    <div id="title"><b id="name"></b><span class="stars" id="live"></span></div>
+    <button id="restart" aria-label="Restart level"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5"/><path d="M19.5 3v4.6h-4.6"/></svg></button>
+  </div>
+  <div id="pills">
+    <div class="pill" id="bombs"><img alt="Bombs left"><span></span></div>
+    <div class="pill" id="ninjas"><img alt="Ninjas defeated"><span></span></div>
+  </div>
+  <div id="stick"><div id="knob"></div></div>
+  <div class="hint off" id="hintMove">Drag to move</div>
+  <div class="hint off" id="hintBomb">Tap anywhere else<br>to drop a bomb</div>
+
+  <div class="veil" id="menu"><div class="card" role="dialog" aria-label="Menu">
+    <h2>Blast Yard</h2>
+    <div id="levels"></div>
+    <button class="go" id="resume">Resume</button>
+    <button class="quiet" id="sound"></button>
+  </div></div>
+  <div class="veil" id="end"><div class="card" role="dialog" aria-live="polite">
+    <h2 id="endTitle"></h2><div class="stars" id="endStars"></div><p id="endText"></p>
+    <button class="go" id="next"></button><button class="quiet" id="again">Play this level again</button>
+  </div></div>
+</div>
+<script src="three.min.js"></script>
+<script src="cannon.min.js"></script>
+<script src="sim.js"></script>
+<script src="levels.js"></script>
+<script src="models.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
