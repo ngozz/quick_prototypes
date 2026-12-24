@@ -2,7 +2,7 @@
    To add one: create prototypes/<id>/ with index.html and cover.webp, then add a line here. */
 window.PROTOTYPES = [
   { id: 'blast_yard', name: 'Blast Yard', date: '2026-12-24', controls: 'Drag and tap',
-    about: 'Run around a small arena, drop a few bombs and topple crate stacks to defeat every ninja. Get clear before your own bomb goes off.' },
+    about: 'Drop a few bombs, topple crate stacks and send walking bombs after the ninjas. Eight small puzzles, one new idea in each.' },
   { id: 'wood_puzzle', name: 'Wood Puzzle', date: '2026-12-18', controls: 'Tap or drag',
     about: 'Take wooden pieces off the pile and rebuild the picture in the order the ropes open it. Pieces you can’t place yet wait in the dock, so plan ahead.' },
   { id: 'lantern', name: 'Lantern', date: '2026-04-13', controls: 'Tap',

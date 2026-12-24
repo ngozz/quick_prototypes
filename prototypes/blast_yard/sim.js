@@ -19,13 +19,16 @@
     pushReach: 3.5,           // crates whose middle is this near get shoved
     mobReach: 2.5,            // the same for ninjas
     push: 6, sideways: 1.7, tumble: 7.5,   // how hard, how much of it sideways, how much spin
-    fallKill: 1.6,            // a ninja that drops this far is out. Two crates are 1.96
+    fallKill: 1.6,            // a ninja that drops this far is out, and a crate loses 1 health. Two crates are 1.96
     fallStun: 0.6,
     ninjaSpeed: 1.5, wanderSpeed: 0.95,
     notice: 0.7,              // seconds before the bang that ninjas start running
-    walkerFuse: 0.45,
+    walkSpeed: 1.3,           // walking bombs
+    walkerFuse: 1.1, runSpeed: 2.6,        // once lit they run on along their route, about 2.9 crates, then go off
+    respawn: 5,               // seconds until a new one starts from the same place
+    dollTime: 2.6,            // seconds a beaten ninja stays on the ground
   };
-  const CRATE = 1, HERO = 2, MOB = 4, SOLID = 8;
+  const CRATE = 1, HERO = 2, MOB = 4, SOLID = 8, DOLL = 16;
   const crateMat = new Material('crate'), mobMat = new Material('mob');
   const tmp = new Vec3(), tmp2 = new Vec3();
 
@@ -37,11 +40,11 @@
     bodyPoints.push([Math.cos(a) * r, (j + 0.5) / 10, Math.sin(a) * r]);
   }
 
-  function layout(level) {    // level description -> list of crates {x, y, z, rot}
+  function layout(level) {    // level description -> list of crates {x, y, z, rot, iron}
     const out = [], s = T.crate * 2;
     const add = (o, lx, k, lz) => {
       const a = (o.rot || 0) * Math.PI / 180, c = Math.cos(a), n = Math.sin(a);
-      out.push({ x: o.x + lx * c + lz * n, y: (o.on || 0) + T.crate + k * s, z: o.z - lx * n + lz * c, rot: a });
+      out.push({ x: o.x + lx * c + lz * n, y: (o.on || 0) + T.crate + k * s, z: o.z - lx * n + lz * c, rot: a, iron: o.kind ? o.kind[k] === 'i' : !!o.iron });
     };
     for (const o of level.stacks || []) for (let k = 0; k < o.h; k++) add(o, 0, k, 0);
     for (const o of level.rows || []) o.n.forEach((n, k) => { for (let i = 0; i < n; i++) add(o, i - (n - 1) / 2, k, 0); });
@@ -57,7 +60,7 @@
       this.level = level; this.rng = rng;
       this.time = 0; this.state = 'play'; this.events = [];
       this.bombsLeft = level.bombs; this.used = 0;
-      this.crates = []; this.mobs = []; this.bombs = []; this.quiet = 0;
+      this.crates = []; this.mobs = []; this.dolls = []; this.waiting = []; this.bombs = []; this.quiet = 0;
       this.late = [];          // collisions only note what happened, it is applied after the physics step
 
       const w = this.world = new World({ gravity: new Vec3(0, -T.gravity, 0), allowSleep: true });
@@ -84,15 +87,15 @@
         const body = new Body({ mass: 3, shape: new Box(new Vec3(T.crate, T.crate, T.crate)), position: new Vec3(c.x, c.y, c.z), material: crateMat,
           collisionFilterGroup: CRATE, linearDamping: 0.05, angularDamping: 0.12, sleepSpeedLimit: 0.25, sleepTimeLimit: 0.4 });
         body.quaternion.setFromEuler(0, c.rot, 0);
-        const crate = { body, x: c.x, y: c.y, z: c.z, loose: false, id: this.crates.length };
+        const crate = { body, x: c.x, y: c.y, z: c.z, loose: false, id: this.crates.length, iron: c.iron, hp: c.iron ? 2 : 1, top: c.y, calm: 0, wasVy: 0 };
         body.owner = crate; crate.kind = 'crate';
         body.addEventListener('collide', e => this.crateHit(crate, e));
         w.addBody(body); body.sleep();
         this.crates.push(crate);
       }
 
-      for (const [x, z] of level.ninjas) this.addMob('ninja', x, z);
-      for (const [x, z] of level.walkers || []) this.addMob('walker', x, z);
+      for (const [x, z, how] of level.ninjas) this.addNinja(x, z, how === 'stay');
+      for (const w of level.walkers || []) for (let i = 0; i < (w.count || 1); i++) this.addWalker(w, i / (w.count || 1));
       this.targets = level.ninjas.length;
 
       const [hx, hz] = level.start;
@@ -108,14 +111,53 @@
       return y;
     }
 
-    addMob(kind, x, z) {
+    addNinja(x, z, stay) {
       const r = 0.28, y = this.topAt(x, z) + r;
       const body = new Body({ mass: 0.2, shape: new Sphere(r), position: new Vec3(x, y, z), fixedRotation: true, material: mobMat,
         collisionFilterGroup: MOB, linearDamping: 0.02, allowSleep: false });
-      const m = { kind, body, r, alive: true, id: this.mobs.length, top: y, calm: 0, wasVy: 0, stun: 0, dir: this.rng() * 6.28, think: 0,
+      const m = { kind: 'ninja', body, r, stay, alive: true, id: this.mobs.length, top: y, calm: 0, wasVy: 0, stun: 0, dir: this.rng() * 6.28, think: 0,
         face: 0, lit: -1, panic: false, grounded: y < 0.4, moving: false };
       body.owner = m;
       this.world.addBody(body); this.mobs.push(m);
+    }
+
+    // ---- walking bombs. They follow a fixed route and turn back when a crate is in the way ----
+
+    addWalker(spec, share) {   // share: how far along the route it starts, 0 to 1
+      const w = { route: spec.route, loop: !!spec.loop, sign: 1, from: 0, to: 1, x: spec.route[0][0], z: spec.route[0][1] };
+      if (share) { let len = 0; const n = w.route.length; for (let i = 0; i < (w.loop ? n : n - 1); i++) { const p = w.route[i], q = w.route[(i + 1) % n]; len += Math.hypot(p[0] - q[0], p[1] - q[1]); } this.along(w, len * share); }
+      const r = 0.28, body = new Body({ mass: 0, type: Body.KINEMATIC, shape: new Sphere(r), position: new Vec3(w.x, r, w.z), material: mobMat, collisionFilterGroup: MOB, collisionFilterMask: CRATE });
+      const m = Object.assign(w, { kind: 'walker', body, r, alive: true, id: this.mobs.length, stun: 0, face: 0, lit: -1, turned: 0, grounded: true, moving: true, again: [spec, share] });
+      body.owner = m; this.world.addBody(body); this.mobs.push(m);
+      return m;
+    }
+    along(w, d) {              // move w this far along its route
+      for (let guard = 0; d > 1e-6 && guard < 50; guard++) {
+        const [tx, tz] = w.route[w.to], dx = tx - w.x, dz = tz - w.z, l = Math.hypot(dx, dz), s = Math.min(d, l);
+        if (l > 1e-6) { w.x += dx / l * s; w.z += dz / l * s; }
+        d -= s;
+        if (l - s < 1e-6) {
+          const n = w.route.length; let next = w.to + w.sign;
+          if (w.loop) next = (next + n) % n; else if (next < 0 || next >= n) { w.sign *= -1; next = w.to + w.sign; }
+          w.from = w.to; w.to = next;
+        }
+      }
+    }
+    foresee(m, seconds) { const w = { route: m.route, loop: m.loop, sign: m.sign, from: m.from, to: m.to, x: m.x, z: m.z }; this.along(w, seconds * T.walkSpeed); return w; }
+
+    walk(m) {
+      const dt = T.dt, lit = m.lit >= 0, p = m.body.position;
+      if (lit && (m.lit -= dt) < 0) {
+        m.alive = false; this.world.removeBody(m.body); this.waiting.push({ t: T.respawn, again: m.again });
+        this.emit('walkerblast', { mob: m }); this.explode({ x: m.x, y: T.blastY, z: m.z }); return;
+      }
+      const ahead = () => { const [tx, tz] = m.route[m.to], l = Math.hypot(tx - m.x, tz - m.z) || 1; return this.clearOfCrates(m.x + (tx - m.x) / l * 0.3, m.z + (tz - m.z) / l * 0.3, 0.24); };
+      m.turned -= dt; m.moving = ahead();
+      if (!m.moving && !lit && m.turned <= 0) { [m.from, m.to] = [m.to, m.from]; m.sign *= -1; m.turned = 0.4; m.moving = ahead(); }
+      const x = m.x, z = m.z;
+      if (m.moving) { this.along(m, (lit ? T.runSpeed : T.walkSpeed) * dt); if (Math.hypot(m.x - x, m.z - z) > 1e-5) m.face = Math.atan2(m.x - x, m.z - z); }
+      m.running = lit;
+      p.set(m.x, m.r, m.z);
     }
 
     get left() { let n = 0; for (const m of this.mobs) if (m.kind === 'ninja' && m.alive) n++; return n; }
@@ -145,8 +187,37 @@
       if (m.kind === 'walker') { if (m.lit < 0) { m.lit = T.walkerFuse; this.emit('lit', { mob: m }); } return; }
       m.alive = false;
       this.world.removeBody(m.body);
-      const p = m.body.position;
-      this.emit('ko', { mob: m, why, x: p.x, y: p.y, z: p.z, dx: p.x - from.x, dz: p.z - from.z, left: this.left });
+      const p = m.body.position, doll = this.addDoll(p.x, p.y - m.r, p.z, m.face, m.body.velocity, from, why);
+      this.emit('ko', { mob: m, doll, why, x: p.x, y: p.y, z: p.z, left: this.left });
+    }
+
+    addDoll(x, feet, z, face, v, from, why) {      // a limp body that the physics throws around
+      const b = new Body({ mass: 0.35, material: mobMat, position: new Vec3(x, feet + 0.57, z), collisionFilterGroup: DOLL, collisionFilterMask: CRATE | SOLID, linearDamping: 0.12, angularDamping: 0.35, allowSleep: false });
+      b.addShape(new Sphere(0.31), new Vec3(0, 0.24, 0)); b.addShape(new Box(new Vec3(0.2, 0.27, 0.16)), new Vec3(0, -0.28, 0));
+      b.quaternion.setFromEuler(-0.42, 0, 0); b.quaternion.mult(new CANNON.Quaternion().setFromEuler(0, face, 0), b.quaternion);
+      const k = why === 'blast' ? 1 : 0.35; let dx = x - from.x, dz = z - from.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+      const push = 4.6 * k, turn = why === 'blast' ? 7 : 3, r = () => (this.rng() - 0.5) * 3;
+      b.velocity.set(v.x * 0.6 + dx * push, why === 'blast' ? 3.4 : Math.max(0, -v.y * 0.12), v.z * 0.6 + dz * push);
+      b.angularVelocity.set(dz * turn + r(), r(), -dx * turn + r());
+      this.world.addBody(b);
+      const doll = { body: b, age: 0 }; this.dolls.push(doll); return doll;
+    }
+
+    damage(c, from, why) {     // returns true when the crate is gone
+      const q = c.body.position, at = { crate: c, why, x: q.x, y: q.y, z: q.z, bx: from.x, by: from.y, bz: from.z };
+      if (--c.hp > 0) { c.body.wakeUp(); this.emit('crack', at); return false; }
+      this.world.removeBody(c.body); this.emit('break', at);
+      for (const o of this.crates) if (o !== c && Math.hypot(o.body.position.x - q.x, o.body.position.z - q.z) < 1.6) o.body.wakeUp();
+      return true;
+    }
+
+    dropped(o, p, v) {         // how far this has just fallen, at the moment it lands. 0 the rest of the time
+      o.top = Math.max(o.top, p.y);
+      const drop = o.wasVy < -2.5 && v.y > o.wasVy * 0.45 ? o.top - p.y : 0;
+      o.wasVy = v.y;
+      o.calm = Math.abs(v.y) < 0.6 ? o.calm + T.dt : 0;
+      if (o.calm > 0.4) o.top = p.y;
+      return drop;
     }
 
     // ---- free space on the ground ----
@@ -167,6 +238,9 @@
         if (dx * dx + dz * dz < r * r) return false;
       }
       if (!skipBombs) for (const b of this.bombs) if (Math.hypot(b.x - x, b.z - z) < r + 0.3) return false;
+      return this.clearOfCrates(x, z, r);
+    }
+    clearOfCrates(x, z, r) {
       for (const c of this.crates) {
         const p = c.body.position;
         if (p.y > 1.7 || Math.abs(p.x - x) > 1.3 || Math.abs(p.z - z) > 1.3) continue;
@@ -312,20 +386,21 @@
       };
       this.crates = this.crates.filter(c => {
         const q = c.body.position;
-        if (this.hitsCrate(p, c)) { this.world.removeBody(c.body); this.emit('break', { x: q.x, y: q.y, z: q.z, bx: p.x, by: p.y, bz: p.z }); return false; }
+        if (this.hitsCrate(p, c) && this.damage(c, p, 'blast')) return false;
         c.body.wakeUp();
         if (this.reaches(p, q, far)) shove(c.body, 1, far);
         return true;
       });
       for (const m of this.mobs) if (m.alive) {
         if (this.hitsMob(p, m)) this.hurt(m, p, 'blast');
-        else if (this.reaches(p, m.body.position, farMob)) shove(m.body, 0.9, farMob);
+        else if (m.kind === 'ninja' && this.reaches(p, m.body.position, farMob)) shove(m.body, 0.9, farMob);
       }
       for (const b of this.bombs) if (b.fuse > 0.14 && this.reaches(p, b, R + 0.22)) b.fuse = 0.14;
       const h = this.hero;
       if (h.alive && this.state === 'play' && this.hitsHero(p)) {
         h.alive = false; this.state = 'lost'; this.why = 'blast';
-        this.emit('herodown', { dx: h.x - p.x, dz: h.z - p.z });
+        this.world.removeBody(h.body);
+        this.emit('herodown', { doll: this.addDoll(h.x, 0, h.z, h.face, new Vec3(h.vx, 0, h.vz), p, 'blast') });
         this.emit('lost', { why: 'blast' });
       }
     }
@@ -334,32 +409,24 @@
 
     mob(m) {
       const b = m.body, p = b.position, v = b.velocity, dt = T.dt;
-      const speed = Math.hypot(v.x, v.y, v.z);
       if (p.y < -2) { this.hurt(m, p, 'fall'); return; }
 
-      // falling
-      m.top = Math.max(m.top, p.y);
-      if (m.wasVy < -2.5 && v.y > m.wasVy * 0.45) {
-        const drop = m.top - p.y;
-        if (drop >= T.fallKill) { this.hurt(m, { x: p.x - v.x, z: p.z - v.z }, 'fall'); if (!m.alive) return; }
-        else if (drop >= T.fallStun && m.stun <= 0) { m.stun = 1.6; this.emit('stun', { mob: m }); }
-      }
-      m.wasVy = v.y;
-      m.calm = Math.abs(v.y) < 0.6 && (speed < 1 || p.y < 0.4) ? m.calm + dt : 0;
-      if (m.calm > 0.4) m.top = p.y;
+      const drop = this.dropped(m, p, v);
+      if (drop >= T.fallKill) { this.hurt(m, { x: p.x - v.x, z: p.z - v.z }, 'fall'); return; }
+      if (drop >= T.fallStun && m.stun <= 0) { m.stun = 1.6; this.emit('stun', { mob: m }); }
       m.grounded = p.y < m.r + 0.12;
-
-      if (m.lit >= 0) { m.lit -= dt; if (m.lit < 0) { m.alive = false; this.world.removeBody(b); this.emit('walkerblast', { mob: m }); this.explode({ x: p.x, y: Math.max(T.blastY, p.y), z: p.z }); return; } }
 
       // who is about to go off near me?
       let threat = null, near = T.blast + 1.1;
       for (const k of this.bombs) { const d = Math.hypot(k.x - p.x, k.z - p.z); if (d < near) { near = d; threat = k; } }
+      for (const k of this.mobs) if (k.alive && k.lit >= 0) { const d = Math.hypot(k.x - p.x, k.z - p.z); if (d < near) { near = d; threat = { x: k.x, z: k.z, fuse: k.lit }; } }
       m.panic = !!threat;
       m.moving = false;
       if (m.stun > 0) { m.stun -= dt; if (m.grounded) { v.x *= 0.8; v.z *= 0.8; } return; }
       if (!m.grounded) { if (threat) m.face = Math.atan2(threat.x - p.x, threat.z - p.z); return; }
 
-      const run = m.kind === 'ninja' && threat && threat.fuse < T.notice;
+      if (m.stay) { if (threat) m.face = Math.atan2(threat.x - p.x, threat.z - p.z); return; }
+      const run = threat && threat.fuse < T.notice;
       m.think -= dt;
       if (m.think <= 0 || (run && !m.running)) {
         let best = -1e9;
@@ -376,7 +443,7 @@
         if (!run && this.rng() < 0.22) { m.stuck = true; }     // stop and look around
       }
       m.running = run;
-      const sp = m.stuck ? 0 : run ? T.ninjaSpeed : T.wanderSpeed * (m.kind === 'walker' ? 1.1 : 1);
+      const sp = m.stuck ? 0 : run ? T.ninjaSpeed : T.wanderSpeed;
       if (sp && !run && !this.free(p.x + Math.sin(m.dir) * 0.2, p.z + Math.cos(m.dir) * 0.2, 0.26)) m.think = 0;
       v.x += (Math.sin(m.dir) * sp - v.x) * 0.25; v.z += (Math.cos(m.dir) * sp - v.z) * 0.25;
       m.moving = sp > 0;
@@ -388,9 +455,21 @@
     step(ix = 0, iz = 0) {
       this.time += T.dt;
       this.moveHero(ix, iz);
-      for (const m of this.mobs) if (m.alive) this.mob(m);
+      for (const m of this.mobs) if (m.alive) m.kind === 'walker' ? this.walk(m) : this.mob(m);
+      this.mobs = this.mobs.filter(m => m.alive || m.kind === 'ninja');
+      for (const w of this.waiting) if ((w.t -= T.dt) <= 0) this.emit('respawn', { mob: this.addWalker(...w.again) });
+      this.waiting = this.waiting.filter(w => w.t > 0);
+      for (const d of this.dolls) if ((d.age += T.dt) > T.dollTime) { d.gone = true; this.world.removeBody(d.body); }
+      this.dolls = this.dolls.filter(d => !d.gone);
       this.world.step(T.dt);
       for (const f of this.late.splice(0)) f();
+
+      this.crates = this.crates.filter(c => {
+        if (c.body.sleepState === Body.SLEEPING) { c.top = c.body.position.y; c.wasVy = 0; return true; }
+        if (this.dropped(c, c.body.position, c.body.velocity) < T.fallKill) return true;
+        c.top = c.body.position.y;
+        return !this.damage(c, { x: c.body.position.x, y: c.body.position.y - 0.6, z: c.body.position.z }, 'fall');
+      });
 
       let busy = this.bombs.length > 0;
       for (const c of this.crates) {

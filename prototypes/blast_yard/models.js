@@ -38,8 +38,13 @@ window.Models = (function () {
 
   function canvas(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 
-  // ---- crate ----
-  function crate() {
+  // ---- crates: wood, iron, and iron after one hit. Also the boards they break into ----
+  const EDGE = [], SLAT = [];                    // where each board sits: [centre, rotation]
+  { const k = .97 / 2 - .075, f = .435, H = Math.PI / 2, D = Math.PI / 4;
+    for (const a of [-k, k]) for (const b of [-k, k]) EDGE.push([[0, a, b], [0, 0, 0]], [[a, b, 0], [0, H, 0]], [[a, 0, b], [0, 0, H]]);
+    for (const s of [1, -1]) for (const d of [D, -D]) { const g = d > 0 ? f : f - .006; SLAT.push([[0, 0, s * g], [0, 0, d]], [[s * g, 0, 0], [0, H, d, 'YXZ']], [[0, s * g, 0], [H, 0, d]]); } }
+
+  function crates() {
     const tex = canvas(256, 128, g => {          // left half: planks. right half: plain grain
       g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 128);
       const rnd = (a, b) => a + Math.random() * (b - a);
@@ -47,17 +52,26 @@ window.Models = (function () {
       for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(90,35,0,${rnd(.05, .2)})`; g.lineWidth = rnd(.6, 2); const y = rnd(0, 128), x = rnd(0, 256); g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + 20, y + rnd(-3, 3), x + 40, y + rnd(-3, 3), x + rnd(40, 90), y); g.stroke(); }
     });
     const half = (g, right) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, right ? 0.55 + u.getX(i) * 0.4 : 0.02 + u.getX(i) * 0.46); return g; };
-    const parts = [[half(roundBox(.86, .86, .86, .02, 1)), '#b8621f']], w = .15, L = .97, k = L / 2 - w / 2;
-    const beam = () => half(roundBox(L, w, w, .03, 1), true);
-    for (const a of [-k, k]) for (const b of [-k, k]) {
-      parts.push([beam(), '#e08a3a', [0, a, b]], [beam(), '#d67e30', [a, b, 0], [0, Math.PI / 2, 0]], [beam(), '#dd8534', [a, 0, b], [0, 0, Math.PI / 2]]);
+    const core = c => [half(roundBox(.86, .86, .86, .02, 1)), c], beam = (w = .15) => half(roundBox(.97, w, w, .03, 1), true), slat = () => half(new THREE.BoxGeometry(.96, .12, .05), true);
+    const wood = join(core('#b8621f'), ...EDGE.map(([p, q], i) => [beam(), ['#e08a3a', '#d67e30', '#dd8534'][i % 3], p, q]), ...SLAT.map(([p, q], i) => [slat(), i % 6 < 3 ? '#d27a2c' : '#cb7328', p, q]));
+    // iron: dark wood in a steel frame, with a steel plate and bolts on every side
+    const sides = [[0, 0, 0], [0, Math.PI / 2, 0], [0, Math.PI, 0], [0, -Math.PI / 2, 0], [Math.PI / 2, 0, 0], [-Math.PI / 2, 0, 0]];
+    const onSide = (e, x, y, z) => new V(x, y, z).applyEuler(new THREE.Euler(...e)).toArray();
+    const bolts = [], plates = [], cracks = [];
+    for (const e of sides) {
+      for (const a of [-1, 1]) for (const b of [-1, 1]) bolts.push([new THREE.SphereGeometry(.036, 8, 6), '#e6ebf7', onSide(e, a * .405, b * .405, .485)]);
+      plates.push([half(roundBox(.44, .44, .05, .02, 1), true), '#aeb7cf', onSide(e, 0, 0, .435), e], [half(roundBox(.24, .24, .05, .02, 1), true), '#ccd4e6', onSide(e, 0, 0, .455), e]);
+      for (const [x, y, l, t] of [[-.05, .14, .3, .9], [.07, -.03, .3, -.75], [-.06, -.17, .26, .7], [.17, .05, .2, .2]]) {
+        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...e)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, t))), u = new THREE.Euler().setFromQuaternion(q);
+        cracks.push([new THREE.BoxGeometry(l, .042, .012), '#22120c', onSide(e, x, y, .437), [u.x, u.y, u.z]]);
+      }
     }
-    const slat = () => half(new THREE.BoxGeometry(.96, .12, .05), true), f = .435;
-    for (const s of [1, -1]) {
-      parts.push([slat(), '#d27a2c', [0, 0, s * f], [0, 0, Math.PI / 4]], [slat(), '#d27a2c', [s * f, 0, 0], [0, Math.PI / 2, Math.PI / 4, 'YXZ']], [slat(), '#d27a2c', [0, s * f, 0], [Math.PI / 2, 0, Math.PI / 4]]);
-      parts.push([slat(), '#cb7328', [0, 0, s * (f - .006)], [0, 0, -Math.PI / 4]], [slat(), '#cb7328', [s * (f - .006), 0, 0], [0, Math.PI / 2, -Math.PI / 4, 'YXZ']], [slat(), '#cb7328', [0, s * (f - .006), 0], [Math.PI / 2, 0, -Math.PI / 4]]);
-    }
-    return { geo: join(...parts), mat: mat({ map: tex, roughness: .8 }) };
+    const steel = i => ['#8f99b5', '#7f89a6', '#98a2bd'][i % 3];
+    const iron = join(core('#6d4630'), ...EDGE.map(([p, q], i) => [beam(.17), steel(i), p, q]), ...plates, ...bolts);
+    const cracked = join(core('#7d4f33'), ...EDGE.filter((_, i) => i % 4 !== 1).map(([p, q], i) => [beam(.16), ['#6f7790', '#646c85'][i % 2], p, q]), ...cracks);
+    const plank = half(roundBox(1, 1, 1, .1, 1), true), n = plank.attributes.position.count;
+    plank.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+    return { wood, iron, cracked, plank, mat: mat({ map: tex, roughness: .8 }) };
   }
 
   const stone = () => join([roundBox(.9, .86, .9, .09, 3), '#d9d8d6', [0, .43, 0]], [roundBox(.56, .1, .56, .045, 2), '#f0efec', [0, .87, 0]], [roundBox(.66, .02, .66, .008, 1), '#b3b1b3', [0, .858, 0]]);
@@ -162,11 +176,16 @@ window.Models = (function () {
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(FW, FD), new THREE.MeshStandardMaterial({ map: tex, roughness: .95, envMapIntensity: .35 }));
     m.rotation.x = -Math.PI / 2; m.receiveShadow = true;
-    m.clean = () => {
+    m.clean = (routes = []) => {
       for (let i = 0; i < FW; i++) for (let j = 0; j < FD; j++) {
         const a = (i + j) % 2, x = i * PX, y = j * PX, s = g.createLinearGradient(x, y, x + PX, y + PX);
         s.addColorStop(0, a ? '#83c638' : '#62ab2a'); s.addColorStop(1, a ? '#78bb31' : '#579d25'); g.fillStyle = s; g.fillRect(x, y, PX, PX);
         g.fillStyle = 'rgba(255,255,200,.10)'; g.fillRect(x, y, PX, 2); g.fillRect(x, y, 2, PX);
+      }
+      for (const { route, loop } of routes) {         // the paths of the walking bombs
+        g.beginPath(); route.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo']((x + FW / 2) * PX, (z + FD / 2) * PX)); if (loop) g.closePath();
+        g.lineCap = g.lineJoin = 'round'; g.setLineDash([]); g.strokeStyle = 'rgba(40,70,15,.28)'; g.lineWidth = 26; g.stroke();
+        g.strokeStyle = 'rgba(255,244,196,.85)'; g.lineWidth = 7; g.setLineDash([1, 19]); g.stroke(); g.setLineDash([]);
       }
       tex.needsUpdate = true;
     };
@@ -228,5 +247,5 @@ window.Models = (function () {
     root.add(A, B, C); return root;
   }
 
-  return { mat, roundBox, join, crate, stone, hero, ninja, walker, bomb, floor, yard, sprite, alarmTex, dizzyTex, starTex };
+  return { mat, roundBox, join, crates, EDGE, SLAT, stone, hero, ninja, walker, bomb, floor, yard, sprite, alarmTex, dizzyTex, starTex };
 })();

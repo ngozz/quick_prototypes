@@ -36,20 +36,32 @@ function walk(sim, path, limit) {                 // steer the real hero along a
 }
 function play(level, seed) {
   const rng = seeded(seed), sim = new Sim(level, rng);
-  while (sim.state === 'play' && sim.bombsLeft && sim.time < 60) {
-    const r = reach(sim, sim.hero.x, sim.hero.z), alive = sim.mobs.filter(m => m.alive && m.kind === 'ninja');
-    // aim near one ninja, prefer spots that also cover others
-    const spots = []; const m = alive[Math.floor(rng() * alive.length)];
-    for (const c of r.cells) {
-      const d = Math.hypot(c[0] - m.body.position.x, c[1] - m.body.position.z);
-      if (d > 3.2) continue;
-      let v = -Math.abs(d - 0.8) * 1.5 + rng() * 0.8;
-      for (const o of alive) if (o !== m && Math.hypot(c[0] - o.body.position.x, c[1] - o.body.position.z) < 1.3) v += 0.6;
-      spots.push([v, c]);
+  while (sim.state === 'play' && sim.bombsLeft && sim.time < 90) {
+    const r = reach(sim, sim.hero.x, sim.hero.z), alive = sim.mobs.filter(m => m.alive && m.kind === 'ninja'), walkers = sim.mobs.filter(m => m.alive && m.kind === 'walker' && m.lit < 0);
+    const spots = []; let dropAt = 0;
+    const near = m => r.cells.some(c => Math.hypot(c[0] - m.body.position.x, c[1] - m.body.position.z) < 1.5);
+    const open = alive.filter(near), kind = rng();
+    if (walkers.length && kind < (open.length ? 0.5 : 0.8)) {        // meet a walking bomb somewhere on its route
+      const m = walkers[Math.floor(rng() * walkers.length)], wait = 1 + rng() * 5, at = sim.foresee(m, wait + TUNE.fuse);
+      dropAt = sim.time + wait;
+      for (const c of r.cells) { const d = Math.hypot(c[0] - at.x, c[1] - at.z); if (d < 1.4) spots.push([-Math.abs(d - 0.9) + rng() * 0.6, c]); }
+    } else if (kind > 0.9 || !open.length) {                          // or clear a crate, best one next to a route
+      const c0 = sim.crates[Math.floor(rng() * sim.crates.length)]; if (!c0) break; const q = c0.body.position;
+      for (const c of r.cells) { const d = Math.hypot(c[0] - q.x, c[1] - q.z); if (d < 1.5) spots.push([-Math.abs(d - 0.9) + rng() * 0.6, c]); }
+    } else {                                                          // or aim near one ninja, best where others are close too
+      const m = open[Math.floor(rng() * open.length)];
+      for (const c of r.cells) {
+        const d = Math.hypot(c[0] - m.body.position.x, c[1] - m.body.position.z);
+        if (d > 1.6) continue;
+        let v = -Math.abs(d - 0.8) * 1.5 + rng() * 0.8;
+        for (const o of alive) if (o !== m && Math.hypot(c[0] - o.body.position.x, c[1] - o.body.position.z) < 1.5) v += 0.6;
+        spots.push([v, c]);
+      }
     }
-    if (!spots.length) return { won: false, why: 'cannot reach', sim };
+    if (!spots.length) { for (let i = 0; i < 20; i++) sim.step(); continue; }
     spots.sort((a, b) => b[0] - a[0]);
     if (!walk(sim, r.path(...spots[0][1]), 900)) { for (let i = 0; i < 20; i++) sim.step(); if (rng() < 0.3) return { won: false, why: 'stuck', sim }; continue; }
+    while (sim.time < dropAt && sim.state === 'play') sim.step();
     if (!sim.placeBomb()) { for (let i = 0; i < 30; i++) sim.step(); continue; }
     const e = reach(sim, sim.hero.x, sim.hero.z), hx = sim.hero.x, hz = sim.hero.z;
     const safe = e.cells.filter(c => Math.hypot(c[0] - hx, c[1] - hz) > TUNE.blast + 0.5).map(c => [e.path(...c), c]).sort((a, b) => a[0].length - b[0].length)[0];
@@ -63,9 +75,9 @@ function play(level, seed) {
 LEVELS.forEach((level, n) => {
   if (only && only !== n + 1) return;
   // wake every crate and see whether the pile holds
-  const s = new Sim({ ...level, walkers: [] }, seeded(1)); s.crates.forEach(c => c.body.wakeUp());
+  const s = new Sim({ ...level, walkers: [] }, seeded(1)), all = [...s.crates]; s.crates.forEach(c => c.body.wakeUp());
   let slow = 0; for (let i = 0; i < 300; i++) { const t = process.hrtime.bigint(); s.step(); slow = Math.max(slow, Number(process.hrtime.bigint() - t) / 1e6); }
-  const drift = Math.max(...s.crates.map(c => Math.hypot(c.body.position.x - c.x, c.body.position.y - c.y, c.body.position.z - c.z)));
+  const drift = Math.max(0, ...all.map(c => Math.hypot(c.body.position.x - c.x, c.body.position.y - c.y, c.body.position.z - c.z)));
   const onFoot = s.mobs.filter(m => m.alive).length === s.mobs.length;
 
   const wins = {}, why = {}; let best = null;
