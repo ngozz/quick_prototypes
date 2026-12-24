@@ -83,7 +83,11 @@
         p.vy -= p.g * dt; p.vx *= d; p.vy *= d; p.vz *= d; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
         if (p.board) {             // boards bounce off the walls, land flat and stay there a while
           if (Math.abs(p.x) > 4.4) { p.x = 4.4 * Math.sign(p.x); p.vx *= -.4; } if (Math.abs(p.z) > 5.4) { p.z = 5.4 * Math.sign(p.z); p.vz *= -.4; }
-          const lie = p.size * p.sy / 2 + .012 + p.layer;
+          const lie = p.thick + p.layer;
+          for (const q of sim.stones) {       // and off the stones
+            const ax = p.x - q.x, az = p.z - q.z; if (p.y > .9 || Math.abs(ax) > .56 || Math.abs(az) > .56) continue;
+            if (Math.abs(ax) > Math.abs(az)) { p.x = q.x + Math.sign(ax) * .56; p.vx *= -.35; } else { p.z = q.z + (Math.sign(az) || 1) * .56; p.vz *= -.35; }
+          }
           if (p.y < lie + .1 && p.vy < 0) p.down = true;
           if (p.y < lie) { p.y = lie; p.vy = p.vy < -1.6 ? p.vy * -.34 : 0; const f = Math.exp(-dt * 5); p.vx *= f; p.vz *= f; p.spin *= f; p.turn *= f; }
           if (p.down) { const q = 1 - Math.exp(-dt * 11); p.rx += (Math.round(p.rx / Math.PI) * Math.PI - p.rx) * q; p.rz += (Math.round(p.rz / Math.PI) * Math.PI - p.rz) * q; } else { p.rx += p.spin * dt; p.rz += p.spin * .6 * dt; }
@@ -100,7 +104,9 @@
     }
   }
   const tmpC = new THREE.Color();
-  const planks = new Pool(boxes.plank, boxes.mat, 620);
+  const iron = new Pool(boxes.plank, boxes.mat, 90), wreck = {};
+  { const w = M.wreck(); for (const k in w) wreck[k] = new Pool(w[k], boxes.mat, 70); }
+  const heavy = [iron, ...Object.values(wreck)];
   const puffs = new Pool(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshStandardMaterial({ roughness: 1 }), 160, false);
   const bits = new Pool(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshBasicMaterial(), 160, false);
 
@@ -138,34 +144,43 @@
     for (let i = 0; i < 12; i++) { const a = rand(0, 6.28), s = rand(4, 8); bits.add({ x: e.x, y: e.y, z: e.z, vx: Math.cos(a) * s, vy: rand(2, 7), vz: Math.sin(a) * s, g: 16, size: rand(.025, .05), life: rand(.3, .6), from: '#fff3b0', to: '#ff6a1a' }); }
     flash.position.set(e.x, e.y + 1.2, e.z); flash.intensity = 26; shake = Math.min(.5, shake + .26);
     if (e.y < 1) floor.scorch(e.x, e.z, T.blast * .6);
+    for (const q of heavy) for (const p of q.p) {        // wreckage lying about gets thrown again
+      const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz, p.y - e.y); if (d > T.blast * 1.4 || p.age < .1) continue;
+      const k = 1.5 - d / T.blast; p.down = false; p.vx += dx / (d || 1) * 5 * k; p.vz += dz / (d || 1) * 5 * k; p.vy = rand(2, 4) * k; p.spin = rand(-9, 9); p.turn = rand(-4, 4);
+    }
   }
 
-  // A broken crate comes apart into its own boards, starting exactly where they were
+  // A broken crate comes apart into a few big recognisable pieces, starting where they sat on the crate
   const bq = new THREE.Quaternion(), pq = new THREE.Quaternion(), eu = new THREE.Euler(), pv = new V();
-  const WOOD = ['#e08a3a', '#c9742a', '#eda055', '#b8621f'], STEEL = ['#98a2bd', '#7f89a6', '#c3cbde'];
-  function board(e, [at, rot], len, w, h, colours, share, power, life) {
-    const b = e.crate.body; bq.copy(b.quaternion); pv.set(...at); const cut = (share[1] - share[0]) * len, mid = (share[0] + share[1]) / 2 * len - len / 2;
-    pq.setFromEuler(eu.set(rot[0], rot[1], rot[2], rot[3] || 'XYZ')); pv.add(new V(mid, 0, 0).applyQuaternion(pq)).applyQuaternion(bq); pq.premultiply(bq); eu.setFromQuaternion(pq, 'XYZ');
-    const x = e.x + pv.x, y = e.y + pv.y, z = e.z + pv.z; let dx = x - e.bx, dy = y - e.by, dz = z - e.bz; const d = Math.hypot(dx, dy, dz) || 1, s = power * rand(.6, 1.25) / Math.max(.8, d);
-    const fall = e.why === 'fall', o = fall ? 3.4 : 1.4, v = b.velocity;
-    planks.add({ board: true, x, y: Math.max(.05, y), z, vx: dx / d * s + pv.x * o + v.x * .35 + rand(-.6, .6), vy: (fall ? rand(1, 3.6) : dy / d * s * .7 + rand(1.6, 4.6)), vz: dz / d * s + pv.z * o + v.z * .35 + rand(-.6, .6), g: 17,
-      rx: eu.x, ry: eu.y, rz: eu.z, spin: rand(4, 13) * (Math.random() < .5 ? -1 : 1), turn: rand(-5, 5), layer: rand(0, .05), sx: cut, sy: h, sz: w, life, from: colours[Math.floor(rand(0, colours.length))] });
+  const H = Math.PI / 2, FACES = [[0, 0, 0], [Math.PI, 0, 0], [H, 0, 0], [-H, 0, 0], [0, 0, H], [0, 0, -H]];       // turns the up side of a flat piece to each side of the crate
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  function piece(e, pool, rot, off, spinY, o) {
+    const b = e.crate.body, v = b.velocity; bq.copy(b.quaternion);
+    pq.setFromEuler(eu.set(rot[0], rot[1], rot[2])); if (spinY) pq.multiply(Q2.setFromAxisAngle(P.set(0, 1, 0), spinY));
+    pv.set(...off).applyQuaternion(pq).applyQuaternion(bq); pq.premultiply(bq); eu.setFromQuaternion(pq, 'XYZ');
+    const x = e.x + pv.x, y = e.y + pv.y, z = e.z + pv.z, dx = x - e.bx, dy = y - e.by, dz = z - e.bz, d = Math.hypot(dx, dy, dz) || 1, fall = e.why === 'fall';
+    const s = (fall ? .8 : 5.2) * rand(.7, 1.2) / Math.max(.8, d) * (o.light || 1), apart = fall ? 4.2 : 2;
+    pool.add({ board: true, x, y: Math.max(.08, y), z, vx: dx / d * s + pv.x * apart + v.x * .3, vy: fall ? rand(1.2, 3) : dy / d * s * .6 + rand(1.6, 3.8), vz: dz / d * s + pv.z * apart + v.z * .3, g: 19,
+      rx: eu.x, ry: eu.y, rz: eu.z, spin: rand(2.5, 7.5) * (Math.random() < .5 ? -1 : 1) * (o.light || 1), turn: rand(-3, 3), layer: rand(0, .025), thick: o.thick, sx: o.sx || 1, sy: o.sy || 1, sz: o.sz || 1, size: pool === iron ? 1 : 1.12, life: rand(2.4, 3.4), from: o.from });
   }
+  const TINT = ['#ffffff', '#f1e2d4', '#dfc9b6'], DARK = ['#a98872', '#98776a'];
+  const pick = a => a[Math.floor(Math.random() * a.length)];
   function smash(e) {
-    const power = e.why === 'fall' ? 1.2 : 6.5;
-    M.EDGE.forEach((p, i) => {                 // the frame: some beams stay whole, some snap
-      const c = e.crate.iron && i % 2 ? STEEL : WOOD;
-      if (i % 3 === 0) board(e, p, .95, .14, .13, c, [0, 1], power, rand(2.6, 3.8)); else { const k = rand(.35, .65); board(e, p, .95, .14, .12, c, [0, k], power, rand(2.4, 3.6)); board(e, p, .95, .14, .12, c, [k, 1], power, rand(2.4, 3.6)); }
-    });
-    M.SLAT.forEach((p, i) => { if (i % 3) board(e, p, .9, .15, .05, WOOD, i % 2 ? [0, .55] : [.4, 1], power * 1.15, rand(2.2, 3.4)); });
-    for (let i = 0; i < 14; i++) bits.add({ x: e.x + rand(-.4, .4), y: e.y + rand(-.4, .4), z: e.z + rand(-.4, .4), vx: rand(-3.5, 3.5), vy: rand(1.5, 6), vz: rand(-3.5, 3.5), g: 15, spin: rand(-15, 15), size: 1, sx: rand(.05, .11), sy: .02, sz: .025, life: rand(.6, 1.2), from: i % 2 ? '#f3b572' : '#c9742a' });   // splinters
-    for (let i = 0; i < 4; i++) { const a = rand(0, 6.28); puffs.add({ x: e.x + Math.cos(a) * .4, y: Math.max(.1, e.y - .3), z: e.z + Math.sin(a) * .4, vx: Math.cos(a) * 1.4, vy: .3, vz: Math.sin(a) * 1.4, drag: 3, size: rand(.07, .13), life: rand(.3, .5), grow: true, from: '#e9cda0', to: '#cdb48b' }); }
+    const f = shuffle(FACES), tint = e.crate.iron ? DARK : TINT, near = planksLying() > 60;          // big collapses: fewer pieces per crate
+    piece(e, wreck.panelA, f[0], [0, .42, 0], pick([0, H, Math.PI, -H]), { thick: .06, from: pick(tint) });
+    if (!near) piece(e, wreck.panelB, f[1], [0, .42, 0], pick([0, H, Math.PI, -H]), { thick: .06, from: pick(tint) });
+    piece(e, wreck.corner, [pick([0, Math.PI]), pick([0, H, Math.PI, -H]), 0], [.3, .3, .3], 0, { thick: .2, from: e.crate.iron ? '#b9c3dc' : pick(tint) });
+    piece(e, wreck.plankA, f[2], [rand(-.1, .1), .42, rand(-.25, .25)], pick([0, H]), { thick: .04, light: 1.25, from: pick(tint) });
+    piece(e, wreck.plankB, f[3], [rand(-.1, .1), .42, rand(-.25, .25)], pick([0, H]), { thick: .04, light: 1.25, from: pick(tint) });
+    for (let i = 0; i < 10; i++) bits.add({ x: e.x + rand(-.35, .35), y: e.y + rand(-.3, .3), z: e.z + rand(-.35, .35), vx: rand(-3, 3), vy: rand(1.5, 5), vz: rand(-3, 3), g: 15, spin: rand(-14, 14), size: 1, sx: rand(.04, .09), sy: .012, sz: .018, life: rand(.5, .9), from: i % 2 ? '#f6d9a4' : '#c9742a' });   // splinters
+    for (let i = 0; i < 5; i++) { const a = rand(0, 6.28); puffs.add({ x: e.x + Math.cos(a) * .4, y: Math.max(.1, e.y - .3), z: e.z + Math.sin(a) * .4, vx: Math.cos(a) * 1.5, vy: .35, vz: Math.sin(a) * 1.5, drag: 3, size: rand(.08, .15), life: rand(.35, .55), grow: true, from: '#e9cda0', to: '#cdb48b' }); }
   }
-  function chip(e) {                           // an iron crate loses its plates and a few beams
-    const power = e.why === 'fall' ? 1.5 : 5;
-    M.EDGE.forEach((p, i) => { if (i % 4 === 1) board(e, p, .95, .15, .13, STEEL, [0, 1], power, rand(2.2, 3.2)); });
-    M.SLAT.forEach((p, i) => { if (i < 6) board(e, p, .42, .4, .05, STEEL, [0, 1], power, rand(2.2, 3.2)); });
-    for (let i = 0; i < 12; i++) bits.add({ x: e.x, y: e.y, z: e.z, vx: rand(-5, 5), vy: rand(1, 6), vz: rand(-5, 5), g: 15, size: rand(.02, .04), life: rand(.25, .5), from: '#fff6d0', to: '#ffb347' });
+  const planksLying = () => heavy.reduce((n, q) => n + q.p.length, 0);
+  function chip(e) {                           // an iron crate loses a few plates and a beam
+    const f = shuffle(FACES), STEEL = ['#98a2bd', '#7f89a6', '#c3cbde'];
+    for (let i = 0; i < 3; i++) piece(e, iron, f[i], [0, .46, 0], 0, { thick: .03, sx: .44, sy: .05, sz: .44, from: pick(STEEL) });
+    piece(e, iron, f[3], [0, .42, .4], 0, { thick: .07, sx: .9, sy: .14, sz: .14, from: pick(STEEL) });
+    for (let i = 0; i < 10; i++) bits.add({ x: e.x, y: e.y, z: e.z, vx: rand(-5, 5), vy: rand(1, 6), vz: rand(-5, 5), g: 15, size: rand(.02, .04), life: rand(.25, .5), from: '#fff6d0', to: '#ffb347' });
   }
   const poof = (x, y, z, n = 9, c = '#f3f1ff') => { for (let i = 0; i < n; i++) { const a = rand(0, 6.28); puffs.add({ x, y, z, vx: Math.cos(a) * 1.8, vy: rand(.2, 1.8), vz: Math.sin(a) * 1.8, drag: 3, size: rand(.1, .24), life: rand(.3, .55), grow: true, from: c, to: '#c9c4de' }); } };
 
@@ -258,7 +273,7 @@
 
   function start(n) {
     save.level = n; store(); run++;
-    for (const f of fx) scene.remove(f.obj); fx = []; planks.p = []; puffs.p = []; bits.p = []; shake = slow = flash.intensity = 0;
+    for (const f of fx) scene.remove(f.obj); fx = []; for (const q of heavy) q.p = []; puffs.p = []; bits.p = []; shake = slow = flash.intensity = 0;
     dyn.clear(); floor.clean(LEVELS[n].walkers); over = 0; dance = 0;
     sim = new Sim(LEVELS[n]);
     stones.count = sim.stones.length; const m = new THREE.Matrix4(); sim.stones.forEach((s, i) => { stones.setMatrixAt(i, m.makeTranslation(s.x, 0, s.z)); stones.setColorAt(i, tmpC.set('#fff')); }); stones.instanceMatrix.needsUpdate = true; stones.instanceColor.needsUpdate = true;
@@ -403,7 +418,7 @@
     }
     if (live.length && time > tickAt) { const f = Math.min(...live.map(b => b.fuse)); tickAt = time + clamp(f * .17, .07, .34); if (!paused()) sfx.tick(900 + (T.fuse - f) * 260); }
 
-    planks.run(dt); puffs.run(dt); bits.run(dt);
+    for (const q of heavy) q.run(dt); puffs.run(dt); bits.run(dt);
     fx = fx.filter(f => { f.age += dt; if (f.age >= f.life) { scene.remove(f.obj); f.obj.material.dispose(); return false; } f.f(f.obj, f.age / f.life); return true; });
     flash.intensity *= Math.exp(-dt * 11); shake *= Math.exp(-dt * 7);
     cam.position.set(camAt.x + rand(-1, 1) * shake * .45, camAt.y + rand(-1, 1) * shake * .45, camAt.z);

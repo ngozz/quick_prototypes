@@ -18,15 +18,15 @@ window.Models = (function () {
     return g;
   }
 
-  // join([geometry, colour, position, rotation, scale], ...) -> one geometry with vertex colours
+  // join([geometry, colour, position, rotation, scale], ...) -> one geometry with vertex colours. Colour null keeps the geometry's own
   function join(...parts) {
     const pos = [], nor = [], uvs = [], col = [], c = new THREE.Color(), M = new THREE.Matrix4(), Q = new THREE.Quaternion();
     for (const [geo, colour, at = [0, 0, 0], rot = [0, 0, 0], sc = [1, 1, 1]] of parts) {
       const g = geo.index ? geo.toNonIndexed() : geo.clone();
       M.compose(new V(...at), Q.setFromEuler(new THREE.Euler(...rot)), new V(...(typeof sc === 'number' ? [sc, sc, sc] : sc)));
-      g.applyMatrix4(M); c.set(colour);
+      g.applyMatrix4(M); if (colour) c.set(colour);
       pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); uvs.push(...g.attributes.uv.array);
-      for (let i = 0; i < g.attributes.position.count; i++) col.push(c.r, c.g, c.b);
+      if (colour) for (let i = 0; i < g.attributes.position.count; i++) col.push(c.r, c.g, c.b); else col.push(...g.attributes.color.array);
     }
     const out = new THREE.BufferGeometry();
     out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
@@ -72,6 +72,34 @@ window.Models = (function () {
     const plank = half(roundBox(1, 1, 1, .1, 1), true), n = plank.attributes.position.count;
     plank.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3));
     return { wood, iron, cracked, plank, mat: mat({ map: tex, roughness: .8 }) };
+  }
+
+  // ---- what is left of a crate: torn wall panels, frame corners and snapped planks. All lie flat on y ----
+  function snapped(len, wide, thick, colour, left, right) {        // a plank along x. left and right: is that end broken?
+    const R = (a, b) => a + Math.random() * (b - a), n = 4, p = [];
+    const end = (side, broken) => { for (let i = 0; i <= n; i++) {
+      const z = (i / n - .5) * wide, tooth = !broken ? 0 : i % 2 ? R(.0, .035) : R(.06, .17);     // long splinters next to short ones
+      p.push([side * (len / 2 - tooth), z + (i > 0 && i < n && broken ? R(-.015, .015) : 0)]); } };
+    end(-1, left); const cut = p.length; end(1, right); const pts = [...p.slice(0, cut), ...p.slice(cut).reverse()];
+    const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth: thick, bevelEnabled: false, steps: 1 }).toNonIndexed();
+    g.translate(0, 0, -thick / 2); g.rotateX(-Math.PI / 2);
+    const pos = g.attributes.position, nor = g.attributes.normal, uv = g.attributes.uv, col = new Float32Array(pos.count * 3), c = new THREE.Color(colour), raw = new THREE.Color('#ffe6b0'), mix = new THREE.Color(), shift = R(0, .6);
+    for (let i = 0; i < pos.count; i++) {
+      uv.setXY(i, .56 + (pos.getX(i) + .5) * .38, shift + (pos.getZ(i) + pos.getY(i)) * .9);
+      const x = pos.getX(i), torn = (x < 0 ? left : right) && Math.abs(x) > len / 2 - .18;
+      const k = mix.copy(c).lerp(raw, !torn ? 0 : Math.abs(nor.getX(i)) > .3 ? 1 : (Math.abs(x) - len / 2 + .18) / .18 * .75); col.set([k.r, k.g, k.b], i * 3);   // fresh wood shows where it broke
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
+  }
+  function wreck() {
+    const A = '#e2893a', B = '#cc7430', C = '#d98038', D = '#ee9a48';
+    const panel = (l1, l2, l3, slip) => join(                      // three boards still held by a piece of the frame
+      [snapped(l1, .2, .065, B, false, true), null, [(l1 - .7) / 2, 0, -.21]], [snapped(l2, .2, .065, C, false, true), null, [(l2 - .7) / 2, 0, 0], [0, slip, 0]], [snapped(l3, .2, .065, B, false, true), null, [(l3 - .7) / 2, 0, .21]],
+      [snapped(.72, .14, .08, D, true, false), null, [-.27, .06, .02], [0, Math.PI / 2, 0]]);
+    const corner = () => { const l = .4, w = .14, o = l / 2 - w / 2; return join(                   // three beams meeting, with a scrap of wall
+      [snapped(l, w, w, D, true, false), null, [-o + .13, .13, .13]], [snapped(l - w, w, w, A, true, false), null, [.13, -.07, .13], [0, 0, Math.PI / 2]], [snapped(l - w, w, w, '#dd8534', true, false), null, [.13, .13, -.07], [0, -Math.PI / 2, 0]],
+      [snapped(.24, .2, .04, B, true, false), null, [-.05, .13, -.05]]); };
+    return { panelA: panel(.72, .5, .62, .03), panelB: panel(.42, .68, .3, -.05), corner: corner(), plankA: snapped(.74, .18, .07, A, true, true), plankB: join([snapped(.5, .2, .07, C, true, false), null], [snapped(.17, .15, .09, '#8d93a6', false, false), '#7d8398', [.2, .02, 0], [0, 0, 0], [.35, .5, 1.1]]) };
   }
 
   const stone = () => join([roundBox(.9, .86, .9, .09, 3), '#d9d8d6', [0, .43, 0]], [roundBox(.56, .1, .56, .045, 2), '#f0efec', [0, .87, 0]], [roundBox(.66, .02, .66, .008, 1), '#b3b1b3', [0, .858, 0]]);
@@ -247,5 +275,5 @@ window.Models = (function () {
     root.add(A, B, C); return root;
   }
 
-  return { mat, roundBox, join, crates, EDGE, SLAT, stone, hero, ninja, walker, bomb, floor, yard, sprite, alarmTex, dizzyTex, starTex };
+  return { mat, roundBox, join, crates, wreck, EDGE, stone, hero, ninja, walker, bomb, floor, yard, sprite, alarmTex, dizzyTex, starTex };
 })();
