@@ -95,7 +95,7 @@
         const body = new Body({ mass: KINDS[c.kind].mass, shape: new Box(new Vec3(T.crate, T.crate, T.crate)), position: new Vec3(c.x, c.y, c.z), material: crateMat,
           collisionFilterGroup: CRATE, linearDamping: 0.05, angularDamping: 0.12, sleepSpeedLimit: 0.25, sleepTimeLimit: 0.4 });
         body.quaternion.setFromEuler(0, c.rot, 0);
-        const crate = { body, x: c.x, y: c.y, z: c.z, loose: false, id: this.crates.length, kind: c.kind, hp: KINDS[c.kind].hp, fuse: 0, top: c.y, calm: 0, wasVy: 0 };
+        const crate = { body, x: c.x, y: c.y, z: c.z, id: this.crates.length, kind: c.kind, hp: KINDS[c.kind].hp, fuse: 0, top: c.y, calm: 0, wasVy: 0 };
         body.owner = crate;
         body.addEventListener('collide', e => this.crateHit(crate, e));
         w.addBody(body); body.sleep();
@@ -285,10 +285,6 @@
           let f = Math.hypot(dx, dz), depth = Math.sqrt(Math.max(0, r * r - dy * dy)) - f;
           if (c.inside || f < 1e-4) { dx = h.x - p.x; dz = h.z - p.z; f = Math.hypot(dx, dz) || 1; depth = 0.08; }
           out(dx / f, dz / f, depth);
-          if (c.loose && c.kind !== 's' && this.state === 'play') {            // fallen crates can be nudged out of the way
-            const v = c.body.velocity, k = -(dx * v.x + dz * v.z) / f;
-            if (k < 1.1) { c.body.wakeUp(); v.x -= dx / f * (1.1 - k) * 0.5; v.z -= dz / f * (1.1 - k) * 0.5; }
-          }
         }
         h.x = Math.max(-Wx, Math.min(Wx, h.x)); h.z = Math.max(-Wz, Math.min(Wz, h.z));
         if (!moved) break;
@@ -457,7 +453,6 @@
       let busy = this.bombs.length > 0;
       for (const c of this.crates) {
         const p = c.body.position; if (c.fuse > 0) busy = true;
-        if (!c.loose && Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) > 0.3) c.loose = true;
         if (c.body.sleepState !== Body.SLEEPING && c.body.velocity.lengthSquared() > 0.12) busy = true;
       }
       for (const m of this.mobs) if (m.alive && (m.lit >= 0 || !m.grounded && m.body.velocity.lengthSquared() > 0.5)) busy = true;
