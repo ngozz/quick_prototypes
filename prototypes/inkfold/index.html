@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d0c13">
+<title>Inkfold</title>
+<style>
+  :root { color-scheme: dark; --page: #0d0c13; --raised: #1d1b29; --lift: #2a2739; --text: #ece6da; --soft: #a49eb3; --gold: #f0b64e; }
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--page); color: var(--text);
+    font: 16px/1.4 system-ui, 'Segoe UI', Roboto, sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  #top { position: fixed; z-index: 1; top: 0; left: 50%; transform: translateX(-50%); width: min(100%, 560px); padding: calc(10px + env(safe-area-inset-top)) 12px 0; pointer-events: none; }
+  #bar { display: flex; align-items: center; justify-content: space-between; }
+  #bar button { pointer-events: auto; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--raised); color: var(--soft); }
+  #bar button:hover, #foot button:hover { color: var(--text); background: var(--lift); }
+  h1 { font: 600 22px/1.1 Georgia, 'Times New Roman', serif; }
+  #tip { margin: 8px auto 0; max-width: 36ch; min-height: 2.7em; text-align: center; text-wrap: balance; font-size: 15px; line-height: 1.35; color: #cbc5d3; }
+  #tip.alert { color: #ffb59e; }
+
+  #foot { position: fixed; z-index: 1; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; gap: 8px; }
+  #foot button { white-space: nowrap; height: 44px; padding: 0 15px; border-radius: 12px; background: var(--raised); color: var(--soft); display: flex; align-items: center; gap: 7px; font-size: 15px; }
+  #foot svg { width: 18px; height: 18px; }
+  #foot button:disabled { opacity: .4; pointer-events: none; }
+  #foot button.call { background: #5a2f2a; color: #ffe3d8; }
+
+  #won { position: fixed; z-index: 2; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); width: min(calc(100% - 32px), 340px); text-align: center; transform: translate(-50%, 20px); opacity: 0; visibility: hidden; transition: opacity .35s, transform .35s cubic-bezier(.2, .9, .3, 1), visibility 0s .35s; }
+  .won #won { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: 0s; }
+  .won #foot { visibility: hidden; }
+  .go { width: 100%; height: 50px; border-radius: 14px; background: var(--gold); color: #2b1b02; font-weight: 700; font-size: 17px; }
+  .go:hover { background: #ffcb70; }
+
+  dialog { margin: auto; border: 1px solid #38344b; border-radius: 20px; background: #16141f; color: var(--text); width: min(calc(100% - 32px), 460px); max-height: calc(100% - 32px); padding: 20px; overflow: auto; }
+  dialog::backdrop { background: #050409c8; }
+  dialog h2 { font: 600 24px/1.1 Georgia, 'Times New Roman', serif; margin-bottom: 14px; }
+  #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 8px; margin-bottom: 14px; }
+  #list button { padding: 8px 6px 9px; border-radius: 12px; background: var(--raised); font-size: 14px; line-height: 1.2; color: var(--soft); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  #list button:hover { background: var(--lift); }
+  #list button[aria-current=true] { box-shadow: inset 0 0 0 2px var(--gold); color: var(--text); }
+  #list canvas, #list i { width: 60px; height: 60px; border-radius: 6px; background: #2b2939; display: grid; place-items: center; font: 600 26px/1 Georgia, serif; color: #6d6782; }
+  .quiet { width: 100%; height: 46px; border-radius: 12px; background: var(--raised); }
+  .quiet:hover { background: var(--lift); }
+
+  /* Wide screens: words, picture and buttons on the left, the sheet on the right */
+  .wide #top { left: max(16px, calc(50% - 480px)); transform: none; width: 280px; padding-left: 0; padding-right: 0; }
+  .wide #tip { min-height: 0; }
+  .wide #foot { left: max(16px, calc(50% - 480px)); transform: none; width: 280px; justify-content: space-between; gap: 6px; }
+  .wide #foot button { padding: 0 11px; }
+  .wide #won { left: max(16px, calc(50% - 480px)); width: 280px; transform: translateY(20px); } .wide.won #won { transform: none; }
+  @media (max-height: 460px) { .wide #tip { font-size: 13px; } .go { height: 44px; } }
+  @media (prefers-reduced-motion: reduce) { #won { transition: none !important; } }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="The sheet of paper. Drag across it to fold."></canvas>
+<div id="top">
+  <div id="bar">
+    <button id="menu" aria-label="All blots"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
+    <h1 id="name"></h1>
+    <button id="sound"></button>
+  </div>
+  <p id="tip" aria-live="polite"></p>
+</div>
+<div id="foot">
+  <button id="undo"><svg viewBox="0 0 24 24"><path d="M9 6 4.500 10.500 9 15"/><path d="M5 10.500h9a5 5 0 0 1 0 10h-3"/></svg>Undo</button>
+  <button id="hint"><svg viewBox="0 0 24 24"><path d="M9.500 18h5M10.500 21h3M8.600 14.500a6 6 0 1 1 6.800 0c-.6.500-.9 1-.9 1.700h-5c0-.7-.3-1.200-.9-1.700z"/></svg>Hint</button>
+  <button id="reset"><svg viewBox="0 0 24 24"><path d="M19.500 12a7.500 7.500 0 1 1-2.400-5.500"/><path d="M19.500 3.500v4h-4"/></svg>Start over</button>
+</div>
+<div id="won"><button class="go" id="next"></button></div>
+<dialog id="blots" aria-labelledby="bt"><h2 id="bt">Blots</h2><div id="list"></div><button class="quiet" id="close">Close</button></dialog>
+<script src="sim.js"></script>
+<script src="levels.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
+<script src="../../fresh.js"></script>
+</body>
+</html>

@@ -3,6 +3,8 @@
 window.PROTOTYPES = [
   { id: 'lantern_garden', name: 'Lantern Garden', date: '2026-12-24', controls: 'Drag and tap',
     about: 'Hang lanterns in a night garden and give every flower exactly the light it wants. Lanterns block each other, so shadows matter as much as light. Ten handmade puzzles.' },
+  { id: 'inkfold', name: 'Inkfold', date: '2026-12-24', controls: 'Drag',
+    about: 'Fold a sheet of wet ink and every fold prints a mirror image. Find the right folds in the right order to make the picture. Ten handmade blots.' },
   { id: 'blast_yard', name: 'Blast Yard', date: '2026-12-24', controls: 'Drag and tap',
     about: 'Drop a few bombs, topple stacks, light TNT trails and send walking bombs after the ninjas. Twelve small puzzles, one new idea in each.' },
   { id: 'wood_puzzle', name: 'Wood Puzzle', date: '2026-12-18', controls: 'Tap or drag',
