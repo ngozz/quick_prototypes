@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1a26">
+<title>Leaky Boat</title>
+<style>
+  :root { color-scheme: dark; --panel: #13293a; --text: #eef3ee; --soft: #a5bac6; --gold: #f2b14c; }
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: #0b1a26; color: var(--text); font: 16px/1.4 'Trebuchet MS', system-ui, 'Segoe UI', sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #top { position: fixed; z-index: 1; top: 0; left: 50%; transform: translateX(-50%); width: min(100%, 560px); padding: calc(10px + env(safe-area-inset-top)) 12px 0; pointer-events: none; }
+  #bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  #bar button { pointer-events: auto; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: #13293acc; color: var(--soft); }
+  h1 { font-size: 21px; line-height: 1.1; text-align: center; }
+  #tip { margin: 5px auto 0; max-width: 36ch; min-height: 2.7em; text-align: center; text-wrap: balance; font-size: 15px; line-height: 1.35; color: #cbd9de; }
+  #foot { position: fixed; z-index: 1; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom)); display: flex; gap: 8px; }
+  #foot button { white-space: nowrap; height: 44px; padding: 0 20px; border-radius: 14px; background: #13293acc; color: var(--soft); font-size: 15px; }
+  #foot button:disabled { opacity: .4; pointer-events: none; }
+  button:hover { filter: brightness(1.15); }
+  #end { position: fixed; z-index: 2; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); width: min(calc(100% - 28px), 360px); padding: 20px; border-radius: 22px; background: var(--panel); text-align: center; transform: translate(-50%, 30px); opacity: 0; visibility: hidden; transition: opacity .3s, transform .3s, visibility 0s .3s; }
+  .over #end { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: 0s; } .over #foot { visibility: hidden; }
+  #end b { display: block; font-size: 22px; line-height: 1.2; } #end p { color: var(--soft); margin: 4px 0 14px; }
+  .go { width: 100%; height: 52px; border-radius: 16px; background: var(--gold); color: #2b1a02; font-weight: 700; font-size: 17px; }
+  dialog { margin: auto; border: 0; border-radius: 22px; background: var(--panel); color: var(--text); width: min(calc(100% - 32px), 360px); padding: 20px; }
+  dialog::backdrop { background: #040b11c0; }
+  dialog h2 { font-size: 21px; margin-bottom: 12px; }
+  #list { display: grid; gap: 8px; margin-bottom: 12px; }
+  #list button, .quiet { width: 100%; min-height: 48px; padding: 0 16px; border-radius: 14px; background: #1d3a50; display: flex; align-items: center; justify-content: space-between; }
+  #list [aria-current=true] { box-shadow: inset 0 0 0 2px var(--gold); } #list small { color: var(--gold); font-size: 14px; } .quiet { justify-content: center; }
+  @media (prefers-reduced-motion: reduce) { #end { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A leaking boat. Drag patches from the tray onto its holes."></canvas>
+<div id="top">
+  <div id="bar">
+    <button id="menu" aria-label="All boats"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
+    <h1 id="name"></h1>
+    <button id="sound"></button>
+  </div>
+  <p id="tip"></p>
+</div>
+<div id="foot"><button id="undo">Undo</button><button id="reset">Start over</button></div>
+<div id="end" role="status"><b id="endTitle"></b><p id="endText"></p><button class="go" id="next"></button></div>
+<dialog id="boats" aria-labelledby="bt"><h2 id="bt">Boats</h2><div id="list"></div><button class="quiet" id="close">Close</button></dialog>
+<script src="sim.js"></script>
+<script src="levels.js"></script>
+<script src="game.js"></script>
+<script src="../../fresh.js"></script>
+</body>
+</html>

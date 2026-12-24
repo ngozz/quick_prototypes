@@ -45,6 +45,19 @@
     g.putImageData(img, 0, 0); return e;
   }
 
+  // A drop that has not landed yet: round, with a pale rim, so it can't be taken for ink. Red with a cross if it would be too much
+  function ghost(g, x, y, s, drop, beat) {
+    const r = s * (.31 + .025 * beat), line = Math.max(2, s * .045);
+    g.beginPath(); g.arc(x, y, r, 0, 7);
+    if (drop.bad) {
+      g.fillStyle = 'rgba(74,18,20,.94)'; g.fill(); g.lineWidth = line; g.strokeStyle = '#ff7a62'; g.stroke();
+      const q = r * .42; g.lineCap = 'round'; g.lineWidth = line * 1.3; g.beginPath(); g.moveTo(x - q, y - q); g.lineTo(x + q, y + q); g.moveTo(x + q, y - q); g.lineTo(x - q, y + q); g.stroke(); g.lineCap = 'butt'; return;
+    }
+    if (drop.isNew) { g.fillStyle = `rgba(${COLOR[drop.ink].join()},.82)`; g.fill(); }
+    g.lineWidth = line; g.strokeStyle = '#fff6df'; g.stroke();
+    if (drop.isNew && drop.ink > 1) { g.beginPath(); g.arc(x, y, s * (drop.ink === 2 ? .07 : .12), 0, 7); g.fillStyle = g.strokeStyle = 'rgba(8,10,24,.7)'; g.lineWidth = s * .05; drop.ink === 2 ? g.fill() : g.stroke(); }
+  }
+
   // Blue drops carry a dot and green ones a ring, for anyone who can't tell the colors apart
   function marks(g, n, cells, s) {
     cells.forEach((v, i) => {
@@ -73,13 +86,15 @@
 
   const fine = u => Math.min(46, Math.max(14, Math.round(u)));   // ink is painted a little smaller and scaled up, which softens its edge
 
-  // Both faces of a sheet, and the ink alone. size is in real pixels
-  function sheet(s, state, size) {
+  // Both faces of a sheet, and the ink alone. size is in real pixels. guide: also show the picture to make, as a pale stain
+  function sheet(s, state, size, guide) {
     const front = make(size), back = make(size), W = front.width, u = W / s.n, only = ink(s.n, state.ink, state.dry, fine(u));
     let g = front.getContext('2d'); paper(g, W, FRONT);
     g.strokeStyle = 'rgba(214,206,240,.13)'; g.lineWidth = Math.max(1, u * .014); g.beginPath();
     for (let k = 1; k < s.n; k++) { g.moveTo(k * u, 0); g.lineTo(k * u, W); g.moveTo(0, k * u); g.lineTo(W, k * u); } g.stroke();
-    g.imageSmoothingQuality = 'high'; g.drawImage(only, 0, 0, W, W); marks(g, s.n, state.ink, u);
+    g.imageSmoothingQuality = 'high';
+    if (guide) { g.globalAlpha = .2; g.drawImage(ink(s.n, s.goal, s.goal.map(() => false), fine(u)), 0, 0, W, W); g.globalAlpha = .45; marks(g, s.n, s.goal, u); g.globalAlpha = 1; }
+    g.drawImage(only, 0, 0, W, W); marks(g, s.n, state.ink, u);
     s.wax.forEach((w, i) => { if (w) wax(g, (i % s.n + .5) * u, ((i / s.n | 0) + .5) * u, u); });
     g = back.getContext('2d'); paper(g, W, BACK); g.globalAlpha = .42; g.drawImage(only, 0, 0, W, W);
     return { front, back, only, W };
@@ -113,5 +128,5 @@
     g.save(); g.translate(nx * o, ny * o); const t = Math.atan2(ny, nx); g.rotate(t); g.scale(-spread, 1); g.rotate(-t); g.translate(-nx * o, -ny * o);
     half(g, size, nx, ny, o, true); g.fillRect(-size / 2, -size / 2, size, size); g.restore();
   }
-  window.ART = { COLOR, ink, fine, sheet, still, flap, shape, half, make, wax };
+  window.ART = { COLOR, ink, fine, sheet, still, flap, shape, half, make, wax, ghost };
 })();

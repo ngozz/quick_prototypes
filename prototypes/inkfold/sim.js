@@ -41,6 +41,12 @@
     }
     return { ink, dry };
   }
+  // What a fold would change, cell by cell: the ink it would leave, and if that ink is outside the picture
+  function preview(s, state, crease) {
+    const next = fold(s, state, crease), drops = [];
+    next.ink.forEach((v, i) => { if (v !== state.ink[i] || next.dry[i] !== state.dry[i]) drops.push({ i, ink: v, isNew: v !== state.ink[i], bad: (v & ~s.goal[i]) !== 0 }); });
+    return drops;
+  }
   const key = st => st.ink.map((v, i) => v ? v + (st.dry[i] ? 4 : 0) : 0).join('');
   const won = (s, st) => st.ink.every((v, i) => v === s.goal[i]);
   const spilled = (s, st) => st.ink.some((v, i) => v & ~s.goal[i]);
@@ -65,6 +71,6 @@
     go(state, left, []);
     return out;
   }
-  const api = { INK, parse, creases, across, fold, key, won, spilled, solve };
+  const api = { INK, parse, creases, across, fold, preview, key, won, spilled, solve };
   if (typeof module !== 'undefined') module.exports = api; else window.SIM = api;
 })();
