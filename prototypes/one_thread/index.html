@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#17131a">
+<title>One Thread</title>
+<style>
+  :root { color-scheme: dark; --panel: #2a222e; --raised: #382e3d; --text: #f6ede4; --soft: #bcaebb; --gold: #ffce4a; --thread: #ffce4a; }
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: #17131a; color: var(--text);
+    font: 16px/1.35 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .mid { position: fixed; z-index: 1; left: 50%; transform: translateX(-50%); width: min(100%, 520px); padding: 0 14px; pointer-events: none; }
+  #top { top: calc(10px + env(safe-area-inset-top)); }
+  #bar { display: flex; align-items: center; gap: 8px; }
+  #bar button, .pill { pointer-events: auto; height: 44px; min-width: 44px; border-radius: 22px; background: var(--panel); color: var(--soft); display: grid; place-items: center; }
+  h1 { flex: 1; font-size: 21px; font-weight: 700; padding-left: 4px; }
+  .pill { display: flex; align-items: center; gap: 7px; padding: 0 14px 0 10px; color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .coin { width: 18px; height: 18px; border-radius: 50%; background: var(--gold); box-shadow: inset 0 0 0 3px #d59a1c; display: inline-block; flex: none; }
+  #tip { margin-top: 8px; min-height: 2.7em; font-size: 16px; color: #ddd0da; text-wrap: balance; text-align: center; }
+  #low { bottom: calc(12px + env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  #spool { display: flex; align-items: center; gap: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #spool svg { width: 34px; height: 34px; stroke: none; }
+  #track { flex: 1; height: 20px; border-radius: 10px; background: #0d0a0f; overflow: hidden; position: relative; }
+  #track i { position: absolute; inset: 0 auto 0 0; border-radius: 10px; }
+  #cost { background: #fff; opacity: .55; } #left { background: repeating-linear-gradient(105deg, #0000 0 5px, #0003 5px 7px), var(--thread); transition: width .2s; }
+  #spool.over #cost { background: #ff5b5b; opacity: 1; } #spool.low #num { color: #ff8f86; }
+  #num { min-width: 2.2em; text-align: right; }
+  #foot { display: flex; gap: 8px; justify-content: center; }
+  #foot button { pointer-events: auto; height: 46px; padding: 0 18px; border-radius: 23px; background: var(--panel); display: flex; align-items: center; gap: 8px; }
+  #foot button:disabled { opacity: .4; pointer-events: none; }
+  #toast { position: fixed; z-index: 3; left: 50%; transform: translateX(-50%); background: #f6ede4; color: #2a1c24; font-weight: 700; padding: 9px 16px; border-radius: 20px; opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; font-size: 15px; } #toast.on { opacity: 1; }
+  .sheet { position: fixed; z-index: 4; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); width: min(calc(100% - 28px), 380px); transform: translate(-50%, 30px); opacity: 0; visibility: hidden; transition: .3s; background: var(--panel); border-radius: 26px; padding: 18px; text-align: center; }
+  .sheet.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+  .sheet h2 { font-size: 23px; } .sheet p { color: var(--soft); margin: 3px 0 14px; }
+  .go, .quiet { width: 100%; min-height: 52px; border-radius: 26px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .go { background: var(--gold); color: #2c1e00; font-size: 18px; } .go .coin { box-shadow: inset 0 0 0 3px #a87200; background: #ffe49a; } .go:disabled { opacity: .45; }
+  .quiet { background: var(--raised); margin-top: 8px; }
+  dialog { margin: auto; border: 0; border-radius: 26px; background: var(--panel); color: var(--text); width: min(calc(100% - 28px), 420px); max-height: calc(100% - 28px); padding: 20px; } dialog::backdrop { background: #0b080dcc; }
+  dialog h2 { margin-bottom: 12px; } #list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #list button { min-height: 50px; border-radius: 15px; background: var(--raised); text-align: left; padding: 6px 12px; } #list .done { color: var(--gold); } #list [aria-current=true] { box-shadow: inset 0 0 0 2px var(--gold); }
+  .over #low, .over #tip { visibility: hidden; }
+  @media (max-height: 620px) { #tip { min-height: 0; font-size: 14px; margin-top: 4px; } #low { gap: 6px; } }
+  @media (prefers-reduced-motion: reduce) { .sheet, #left { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="The cloth. Drag along the marked lines to sew them."></canvas>
+<div id="top" class="mid">
+  <div id="bar"><button id="menu" aria-label="All pictures"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button><h1 id="name"></h1><div class="pill" aria-label="Coins"><span class="coin"></span><span id="coins"></span></div><button id="sound"></button></div>
+  <p id="tip"></p>
+</div>
+<div id="low" class="mid">
+  <div id="spool"><svg viewBox="0 0 34 34"><rect x="5" y="3" width="24" height="6" rx="2" fill="#b98a5a"/><rect x="5" y="25" width="24" height="6" rx="2" fill="#b98a5a"/><rect id="wound" x="8" y="9" width="18" height="16" fill="var(--thread)"/><path d="M8 13h18M8 17h18M8 21h18" stroke="#0003" stroke-width="1.500"/></svg><div id="track"><i id="cost"></i><i id="left"></i></div><span id="num" aria-label="Thread left"></span></div>
+  <div id="foot"><button id="undo"></button><button id="reset">Start over</button></div>
+</div>
+<div id="toast" role="status"></div>
+<div id="won" class="sheet" role="status"><h2 id="wonTitle"></h2><p id="wonText"></p><button class="go" id="next"></button></div>
+<div id="lost" class="sheet" role="alertdialog" aria-labelledby="lostTitle"><h2 id="lostTitle"></h2><p id="lostText"></p><button class="go" id="revive"></button><button class="quiet" id="again">Try again</button></div>
+<dialog id="all" aria-labelledby="at"><h2 id="at">Pictures</h2><div id="list"></div><button class="quiet" id="close">Close</button></dialog>
+<script src="sim.js"></script>
+<script src="levels.js"></script>
+<script src="game.js"></script>
+<script src="../../fresh.js"></script>
+</body>
+</html>
