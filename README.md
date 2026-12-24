@@ -8,6 +8,7 @@ Small web games for trying out gameplay ideas. Play them at https://ngozz.github
 index.html          home screen
 prototypes.js       the list of games it shows
 404.html            sends links from before the move to the right game
+sw.js, fresh.js     make browsers check for a new version on every load
 prototypes/<id>/
   index.html        the game
   cover.webp        its picture on the home screen
@@ -17,7 +18,7 @@ Anything else a game needs (scripts, source art, tools) stays in its own folder.
 
 ## Add a prototype
 
-1. Create `prototypes/<id>/index.html`.
+1. Create `prototypes/<id>/index.html`. Put `<script src="../../fresh.js"></script>` before `</body>` so updates show at once.
 2. Add a square `cover.webp`, about 640 px wide.
 3. Add an entry to `prototypes.js`. The game with the newest date is featured at the top.
 
