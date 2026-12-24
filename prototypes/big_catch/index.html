@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#101a33">
+<title>Big Catch</title>
+<style>
+  :root { color-scheme: dark; --panel: #13263b; --chip: #0b1a2bcc; --text: #f4efe2; --soft: #b3c6d3; --gold: #ffc84a; }
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: #0a1a2a; color: var(--text); font: 16px/1.4 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  #top { position: fixed; z-index: 1; top: 0; left: 50%; transform: translateX(-50%); width: min(100%, 560px); padding: calc(10px + env(safe-area-inset-top)) 12px 0; pointer-events: none; }
+  #bar { display: flex; align-items: center; justify-content: space-between; }
+  #bar button { pointer-events: auto; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--chip); color: var(--soft); }
+  h1 { font-size: 21px; line-height: 1.1; font-weight: 700; }
+  #tip { margin: 4px auto 0; max-width: 38ch; min-height: 2.7em; text-align: center; text-wrap: balance; font-size: 14.500px; line-height: 1.35; color: #d5e0e6; }
+  #foot { position: fixed; z-index: 1; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom)); display: flex; gap: 8px; }
+  #foot button { height: 44px; padding: 0 18px; border-radius: 22px; background: var(--chip); color: var(--soft); white-space: nowrap; }
+  #foot button:disabled { opacity: .4; }
+  button:hover { filter: brightness(1.2); }
+  #end { position: fixed; z-index: 2; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); width: min(calc(100% - 28px), 350px); padding: 20px; border-radius: 26px; background: var(--panel); text-align: center; transform: translate(-50%, 30px); opacity: 0; visibility: hidden; transition: transform .35s cubic-bezier(.2, 1.300, .4, 1), opacity .2s, visibility 0s .35s; }
+  .end #end { transform: translate(-50%, 0); opacity: 1; visibility: visible; transition-delay: 0s; }
+  .end #foot { visibility: hidden; }
+  #end b { display: block; font-size: 24px; line-height: 1.2; } #end p { color: var(--soft); margin: 4px 0 14px; }
+  .go, .quiet { width: 100%; height: 50px; border-radius: 25px; font-weight: 700; } .go { background: var(--gold); color: #2d1f00; } .quiet { background: #213a54; font-weight: 400; margin-top: 8px; }
+  dialog { margin: auto; border: 0; border-radius: 26px; background: var(--panel); color: var(--text); width: min(calc(100% - 32px), 360px); padding: 20px; } dialog::backdrop { background: #040c16c0; }
+  dialog h2 { font-size: 22px; margin-bottom: 12px; }
+  #list button { display: flex; justify-content: space-between; align-items: center; width: 100%; height: 50px; padding: 0 16px; margin-bottom: 8px; border-radius: 16px; background: #213a54; } #list button[aria-current=true] { box-shadow: inset 0 0 0 2px var(--gold); } #list svg { color: var(--gold); }
+  @media (prefers-reduced-motion: reduce) { #end { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="The pond. Drag a line from fish to fish."></canvas>
+<div id="top"><div id="bar">
+  <button id="menu" aria-label="All ponds"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button><h1 id="name"></h1><button id="sound"></button>
+</div><p id="tip"></p></div>
+<div id="foot"><button id="undo">Undo</button><button id="reset">Start over</button></div>
+<div id="end" role="status"><b id="endTitle"></b><p id="endText"></p><button class="go" id="go"></button><button class="quiet" id="back">Take back last cast</button></div>
+<dialog id="ponds" aria-labelledby="pt"><h2 id="pt">Ponds</h2><div id="list"></div><button class="quiet" id="close">Close</button></dialog>
+<script src="sim.js"></script><script src="levels.js"></script><script src="art.js"></script><script src="game.js"></script><script src="../../fresh.js"></script>
+</body>
+</html>
