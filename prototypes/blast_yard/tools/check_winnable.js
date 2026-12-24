@@ -15,7 +15,7 @@ function reach(sim, x, z) {                       // everywhere the hero can wal
     const [i, j] = q[n];
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const k = key(i + a, j + b);
-      if (from.has(k) || !sim.free((i + a) * S, (j + b) * S, 0.3, true)) continue;
+      if (from.has(k) || !sim.heroFits((i + a) * S, (j + b) * S, TUNE.heroR + 0.01, true)) continue;
       from.set(k, [i, j]); q.push([i + a, j + b]);
     }
   }
@@ -39,22 +39,24 @@ function play(level, seed) {
   while (sim.state === 'play' && sim.bombsLeft && sim.time < 90) {
     const r = reach(sim, sim.hero.x, sim.hero.z), alive = sim.mobs.filter(m => m.alive && m.kind === 'ninja'), walkers = sim.mobs.filter(m => m.alive && m.kind === 'walker' && m.lit < 0);
     const spots = []; let dropAt = 0;
-    const near = m => r.cells.some(c => Math.hypot(c[0] - m.body.position.x, c[1] - m.body.position.z) < 1.5);
+    const near = m => r.cells.some(c => Math.hypot(c[0] - m.body.position.x, c[1] - m.body.position.z) < 1.35);
     const open = alive.filter(near), kind = rng();
     if (walkers.length && kind < (open.length ? 0.5 : 0.8)) {        // meet a walking bomb somewhere on its route
       const m = walkers[Math.floor(rng() * walkers.length)], wait = 1 + rng() * 5, at = sim.foresee(m, wait + TUNE.fuse);
       dropAt = sim.time + wait;
       for (const c of r.cells) { const d = Math.hypot(c[0] - at.x, c[1] - at.z); if (d < 1.4) spots.push([-Math.abs(d - 0.9) + rng() * 0.6, c]); }
-    } else if (kind > 0.9 || !open.length) {                          // or clear a crate, best one next to a route
-      const c0 = sim.crates[Math.floor(rng() * sim.crates.length)]; if (!c0) break; const q = c0.body.position;
-      for (const c of r.cells) { const d = Math.hypot(c[0] - q.x, c[1] - q.z); if (d < 1.5) spots.push([-Math.abs(d - 0.9) + rng() * 0.6, c]); }
+    } else if (kind > 0.85 || !open.length) {                         // or break something: TNT, or a block close to a ninja
+      const pos = c => c.body.position, d2 = c => Math.min(...alive.map(m => Math.hypot(pos(c).x - m.body.position.x, pos(c).z - m.body.position.z)));
+      const tnt = sim.crates.filter(c => c.kind === 't' && !c.fuse && r.cells.some(g => Math.hypot(g[0] - pos(c).x, g[1] - pos(c).z) < 1.4)), near = sim.crates.filter(c => pos(c).y < 1).sort((a, b) => d2(a) - d2(b)).slice(0, 14);
+      const c0 = tnt.length && rng() < 0.6 ? tnt[Math.floor(rng() * tnt.length)] : near[Math.floor(rng() * near.length)]; if (!c0) break; const q = pos(c0);
+      for (const c of r.cells) { const d = Math.hypot(c[0] - q.x, c[1] - q.z); if (d < 1.4) spots.push([-Math.abs(d - 0.95) + rng() * 0.6, c]); }
     } else {                                                          // or aim near one ninja, best where others are close too
-      const m = open[Math.floor(rng() * open.length)];
+      const m = open[Math.floor(rng() * open.length)], at = m.body.position;
       for (const c of r.cells) {
-        const d = Math.hypot(c[0] - m.body.position.x, c[1] - m.body.position.z);
-        if (d > 1.6) continue;
-        let v = -Math.abs(d - 0.8) * 1.5 + rng() * 0.8;
-        for (const o of alive) if (o !== m && Math.hypot(c[0] - o.body.position.x, c[1] - o.body.position.z) < 1.5) v += 0.6;
+        const d = Math.hypot(c[0] - at.x, c[1] - at.z);
+        if (d > 1.35) continue;
+        let v = -Math.abs(d - 0.85) * 1.5 + rng() * 0.8;
+        for (const o of alive) if (o !== m && Math.hypot(c[0] - o.body.position.x, c[1] - o.body.position.z) < 1.4) v += 0.6;
         spots.push([v, c]);
       }
     }

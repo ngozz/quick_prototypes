@@ -13,7 +13,7 @@ window.Models = (function () {
       q.set(b.x * Math.sign(q.x) + k.x * r, b.y * Math.sign(q.y) + k.y * r, b.z * Math.sign(q.z) + k.z * r);
       p.setXYZ(i, q.x, q.y, q.z);
       const f = Math.floor(i / per);
-      if (f < 2) uv.setXY(i, q.z / d + .5, q.y / h + .5); else if (f < 4) uv.setXY(i, q.x / w + .5, q.z / d + .5); else uv.setXY(i, q.x / w + .5, q.y / h + .5);
+      if (f < 2) uv.setXY(i, q.z / d + .5, q.y / h + .5); else if (f < 4) uv.setXY(i, q.x / w + .5, .5 - q.z / d); else uv.setXY(i, q.x / w + .5, q.y / h + .5);
     }
     return g;
   }
@@ -102,7 +102,41 @@ window.Models = (function () {
     return { panelA: panel(.72, .5, .62, .03), panelB: panel(.42, .68, .3, -.05), corner: corner(), plankA: snapped(.74, .18, .07, A, true, true), plankB: join([snapped(.5, .2, .07, C, true, false), null], [snapped(.17, .15, .09, '#8d93a6', false, false), '#7d8398', [.2, .02, 0], [0, 0, 0], [.35, .5, 1.1]]) };
   }
 
-  const stone = () => join([roundBox(.9, .86, .9, .09, 3), '#d9d8d6', [0, .43, 0]], [roundBox(.56, .1, .56, .045, 2), '#f0efec', [0, .87, 0]], [roundBox(.66, .02, .66, .008, 1), '#b3b1b3', [0, .858, 0]]);
+  // ---- stone. Three looks: whole, cracked, about to go ----
+  function stones() {
+    const sides = [[0, 0, 0], [0, Math.PI / 2, 0], [0, Math.PI, 0], [0, -Math.PI / 2, 0], [-Math.PI / 2, 0, 0]];
+    const crack = (e, pts, w) => pts.slice(1).map((p, i) => {         // a jagged line across one side
+      const a = pts[i], l = Math.hypot(p[0] - a[0], p[1] - a[1]) + w * .5, t = Math.atan2(p[1] - a[1], p[0] - a[0]), E = new THREE.Euler(...e);
+      const q = new THREE.Quaternion().setFromEuler(E).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, t))), u = new THREE.Euler().setFromQuaternion(q);
+      return [new THREE.BoxGeometry(l, w * (1 - i * .13), .02), '#5b5866', new V((a[0] + p[0]) / 2, (a[1] + p[1]) / 2, .484).applyEuler(E).toArray(), [u.x, u.y, u.z]];
+    });
+    const one = [[-.42, .3], [-.2, .16], [-.12, -.06], [.1, -.14], [.18, -.4]], two = [[.42, .34], [.2, .2], [.08, .24], [-.12, -.06]], three = [[-.42, -.2], [-.24, -.26], [.1, -.14], [.42, -.06]];
+    const body = (a, b, c) => [[roundBox(.98, .98, .98, .09, 3), a], [roundBox(.6, .05, .6, .02, 2), b, [0, .48, 0]], [roundBox(.7, .02, .7, .008, 1), c, [0, .482, 0]]];
+    const chips = [[.4, .42, .4], [-.42, -.4, .42], [.43, -.1, .43]].map((p, i) => [new THREE.IcosahedronGeometry(.13, 0), '#8f8c98', p, [i, i * 2, 0]]);
+    return {
+      stone3: join(...body('#d9d8d6', '#f0efec', '#b3b1b3')),
+      stone2: join(...body('#cfcdcc', '#e2e0dd', '#aaa8ab'), ...sides.flatMap(e => crack(e, one, .045))),
+      stone1: join(...body('#c0bdbf', '#d0cdcc', '#9d9a9f'), ...sides.flatMap(e => [...crack(e, one, .07), ...crack(e, two, .06), ...crack(e, three, .06)]), ...chips),
+    };
+  }
+  function rubble() {                            // two lumps of broken stone
+    const lump = (seed, sx, sy, sz) => { const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position, h = (x, y, z) => { const v = Math.sin(x * 12.9 + y * 78.2 + z * 37.7 + seed) * 43758.5; return v - Math.floor(v); };
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .74 + .4 * h(Math.round(x * 50), Math.round(y * 50), Math.round(z * 50)); p.setXYZ(i, x * k * sx, y * k * sy, z * k * sz); }
+      g.computeVertexNormals(); return join([g, '#ffffff']); };
+    return { rockA: lump(1, .27, .19, .23), rockB: lump(5, .16, .12, .15) };
+  }
+
+  // ---- TNT ----
+  function tnt() {
+    const tex = canvas(256, 256, g => {
+      g.fillStyle = '#d3302c'; g.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 5; i++) { const s = g.createLinearGradient(i * 51.2, 0, i * 51.2 + 51.2, 0); s.addColorStop(0, '#9c1f1f'); s.addColorStop(.3, '#ef4a3e'); s.addColorStop(.6, '#dc3630'); s.addColorStop(1, '#8f1b1c'); g.fillStyle = s; g.fillRect(i * 51.2, 0, 51.2, 256); }
+      g.fillStyle = '#3a2430'; g.fillRect(0, 22, 256, 14); g.fillRect(0, 220, 256, 14);
+      g.fillStyle = '#fff3d6'; g.fillRect(0, 78, 256, 100); g.fillStyle = '#2b1a22'; g.fillRect(0, 74, 256, 6); g.fillRect(0, 176, 256, 6);
+      g.font = '900 88px Arial Black, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TNT', 128, 132);
+    });
+    return { geo: join([roundBox(.96, .96, .96, .05, 2), '#ffffff']), mat: mat({ map: tex, roughness: .55 }) };
+  }
 
   // ---- characters. They face +z ----
   const toon = mat({ roughness: .42, envMapIntensity: .8 });
@@ -275,5 +309,5 @@ window.Models = (function () {
     root.add(A, B, C); return root;
   }
 
-  return { mat, roundBox, join, crates, wreck, EDGE, stone, hero, ninja, walker, bomb, floor, yard, sprite, alarmTex, dizzyTex, starTex };
+  return { mat, roundBox, join, crates, wreck, stones, rubble, tnt, EDGE, hero, ninja, walker, bomb, floor, yard, sprite, alarmTex, dizzyTex, starTex };
 })();

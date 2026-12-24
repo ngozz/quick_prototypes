@@ -6,7 +6,7 @@
   const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 
   // ---- saved progress ----
-  const KEY = 'blast_yard_2';
+  const KEY = 'blast_yard_3';
   let save = { level: 0, stars: [], sound: true };
   try { save = Object.assign(save, JSON.parse(localStorage.getItem(KEY))); } catch (e) { /* private mode */ }
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* private mode */ } };
@@ -33,7 +33,10 @@
   const dyn = new THREE.Group(); scene.add(dyn);
 
   const many = (geo, mat, n, shadow = true) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.castShadow = m.receiveShadow = shadow; m.count = 0; m.setColorAt(0, new THREE.Color(1, 1, 1)); scene.add(m); return m; };
-  const boxes = M.crates(), crates = { wood: many(boxes.wood, boxes.mat, 90), iron: many(boxes.iron, boxes.mat, 60), cracked: many(boxes.cracked, boxes.mat, 60) }, stones = many(M.stone(), M.mat({ roughness: .6 }), 30);
+  const boxes = M.crates(), rock = M.stones(), tntM = M.tnt(), rockMat = M.mat({ roughness: .75 });
+  const crates = { wood: many(boxes.wood, boxes.mat, 90), iron: many(boxes.iron, boxes.mat, 60), cracked: many(boxes.cracked, boxes.mat, 60), tnt: many(tntM.geo, tntM.mat, 30) };
+  for (const k in rock) crates[k] = many(rock[k], rockMat, 60);
+  const lookOf = c => c.kind === 'w' ? 'wood' : c.kind === 't' ? 'tnt' : c.kind === 's' ? 'stone' + c.hp : c.hp > 1 ? 'iron' : 'cracked';
 
   // ---- camera: fit the arena to the screen, whatever its shape ----
   const camAt = new V(), camDir = new V(0, Math.sin(.95), Math.cos(.95));
@@ -84,9 +87,9 @@
         if (p.board) {             // boards bounce off the walls, land flat and stay there a while
           if (Math.abs(p.x) > 4.4) { p.x = 4.4 * Math.sign(p.x); p.vx *= -.4; } if (Math.abs(p.z) > 5.4) { p.z = 5.4 * Math.sign(p.z); p.vz *= -.4; }
           const lie = p.thick + p.layer;
-          for (const q of sim.stones) {       // and off the stones
-            const ax = p.x - q.x, az = p.z - q.z; if (p.y > .9 || Math.abs(ax) > .56 || Math.abs(az) > .56) continue;
-            if (Math.abs(ax) > Math.abs(az)) { p.x = q.x + Math.sign(ax) * .56; p.vx *= -.35; } else { p.z = q.z + (Math.sign(az) || 1) * .56; p.vz *= -.35; }
+          for (const b of sim.crates) {        // and off standing stones
+            if (b.kind !== 's' || p.y > 1) continue; const q = b.body.position, ax = p.x - q.x, az = p.z - q.z; if (q.y > .6 || Math.abs(ax) > .6 || Math.abs(az) > .6) continue;
+            if (Math.abs(ax) > Math.abs(az)) { p.x = q.x + Math.sign(ax) * .6; p.vx *= -.35; } else { p.z = q.z + (Math.sign(az) || 1) * .6; p.vz *= -.35; }
           }
           if (p.y < lie + .1 && p.vy < 0) p.down = true;
           if (p.y < lie) { p.y = lie; p.vy = p.vy < -1.6 ? p.vy * -.34 : 0; const f = Math.exp(-dt * 5); p.vx *= f; p.vz *= f; p.spin *= f; p.turn *= f; }
@@ -105,7 +108,7 @@
   }
   const tmpC = new THREE.Color();
   const iron = new Pool(boxes.plank, boxes.mat, 90), wreck = {};
-  { const w = M.wreck(); for (const k in w) wreck[k] = new Pool(w[k], boxes.mat, 70); }
+  { const w = M.wreck(); for (const k in w) wreck[k] = new Pool(w[k], boxes.mat, 70); const b = M.rubble(); wreck.rockA = new Pool(b.rockA, rockMat, 70); wreck.rockB = new Pool(b.rockB, rockMat, 110); }
   const heavy = [iron, ...Object.values(wreck)];
   const puffs = new Pool(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshStandardMaterial({ roughness: 1 }), 160, false);
   const bits = new Pool(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshBasicMaterial(), 160, false);
@@ -165,18 +168,27 @@
   }
   const TINT = ['#ffffff', '#f1e2d4', '#dfc9b6'], DARK = ['#a98872', '#98776a'];
   const pick = a => a[Math.floor(Math.random() * a.length)];
+  const GREY = ['#d9d8d6', '#c4c1c6', '#ecebe8', '#aeabb3'];
+  function rubble(e, big, small) {             // stone breaks into lumps
+    const at = () => [rand(-.3, .3), rand(-.3, .3), rand(-.3, .3)], turn = () => [rand(0, 6), rand(0, 6), rand(0, 6)];
+    for (let i = 0; i < big; i++) piece(e, wreck.rockA, turn(), at(), 0, { thick: .13, light: .75, from: pick(GREY) });
+    for (let i = 0; i < small; i++) piece(e, wreck.rockB, turn(), at(), 0, { thick: .08, light: 1.05, from: pick(GREY) });
+    for (let i = 0; i < 5; i++) { const a = rand(0, 6.28); puffs.add({ x: e.x + Math.cos(a) * .4, y: Math.max(.1, e.y - .2), z: e.z + Math.sin(a) * .4, vx: Math.cos(a) * 1.5, vy: .4, vz: Math.sin(a) * 1.5, drag: 3, size: rand(.08, .16), life: rand(.35, .6), grow: true, from: '#e4e2e6', to: '#b9b6c0' }); }
+  }
   function smash(e) {
-    const f = shuffle(FACES), tint = e.crate.iron ? DARK : TINT, near = planksLying() > 60;          // big collapses: fewer pieces per crate
+    if (e.crate.kind === 's') return rubble(e, 4, 5);
+    const f = shuffle(FACES), tint = e.crate.kind === 'i' ? DARK : TINT, near = planksLying() > 60;          // big collapses: fewer pieces per crate
     piece(e, wreck.panelA, f[0], [0, .42, 0], pick([0, H, Math.PI, -H]), { thick: .06, from: pick(tint) });
     if (!near) piece(e, wreck.panelB, f[1], [0, .42, 0], pick([0, H, Math.PI, -H]), { thick: .06, from: pick(tint) });
-    piece(e, wreck.corner, [pick([0, Math.PI]), pick([0, H, Math.PI, -H]), 0], [.3, .3, .3], 0, { thick: .2, from: e.crate.iron ? '#b9c3dc' : pick(tint) });
+    piece(e, wreck.corner, [pick([0, Math.PI]), pick([0, H, Math.PI, -H]), 0], [.3, .3, .3], 0, { thick: .2, from: e.crate.kind === 'i' ? '#b9c3dc' : pick(tint) });
     piece(e, wreck.plankA, f[2], [rand(-.1, .1), .42, rand(-.25, .25)], pick([0, H]), { thick: .04, light: 1.25, from: pick(tint) });
     piece(e, wreck.plankB, f[3], [rand(-.1, .1), .42, rand(-.25, .25)], pick([0, H]), { thick: .04, light: 1.25, from: pick(tint) });
     for (let i = 0; i < 10; i++) bits.add({ x: e.x + rand(-.35, .35), y: e.y + rand(-.3, .3), z: e.z + rand(-.35, .35), vx: rand(-3, 3), vy: rand(1.5, 5), vz: rand(-3, 3), g: 15, spin: rand(-14, 14), size: 1, sx: rand(.04, .09), sy: .012, sz: .018, life: rand(.5, .9), from: i % 2 ? '#f6d9a4' : '#c9742a' });   // splinters
     for (let i = 0; i < 5; i++) { const a = rand(0, 6.28); puffs.add({ x: e.x + Math.cos(a) * .4, y: Math.max(.1, e.y - .3), z: e.z + Math.sin(a) * .4, vx: Math.cos(a) * 1.5, vy: .35, vz: Math.sin(a) * 1.5, drag: 3, size: rand(.08, .15), life: rand(.35, .55), grow: true, from: '#e9cda0', to: '#cdb48b' }); }
   }
   const planksLying = () => heavy.reduce((n, q) => n + q.p.length, 0);
-  function chip(e) {                           // an iron crate loses a few plates and a beam
+  function chip(e) {                           // stone loses a few lumps, iron a few plates and a beam
+    if (e.crate.kind === 's') return rubble(e, 1, 3);
     const f = shuffle(FACES), STEEL = ['#98a2bd', '#7f89a6', '#c3cbde'];
     for (let i = 0; i < 3; i++) piece(e, iron, f[i], [0, .46, 0], 0, { thick: .03, sx: .44, sy: .05, sz: .44, from: pick(STEEL) });
     piece(e, iron, f[3], [0, .42, .4], 0, { thick: .07, sx: .9, sy: .14, sz: .14, from: pick(STEEL) });
@@ -201,6 +213,7 @@
     f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(f).connect(g).connect(out); s.start(t, rand(0, .5)); s.stop(t + len + .02);
   }
   const sfx = {
+    rock(v) { hiss(900, 160, .22, .6 * v); tone(rand(120, 160), 50, .14, .5 * v, 'triangle'); for (let i = 0; i < 4; i++) hiss(rand(700, 1500), 300, .04, .13 * v, 'bandpass', rand(.2, .7)); },
     fizz() { hiss(5200, 2600, .5, .16, 'highpass'); tone(900, 1500, .12, .12, 'square'); },
     place() { tone(300, 150, .1, .4); tone(700, 500, .05, .12, 'square'); }, no() { tone(170, 120, .14, .25, 'square'); }, tick(f) { tone(f, f * .9, .035, .1, 'square'); },
     blast() { tone(130, 28, .55, 1); hiss(2600, 90, .6, .95); hiss(6000, 900, .08, .5); }, crack() {
@@ -214,7 +227,7 @@
 
   // ---- controls: one thumb, anywhere. Drag to walk, quick tap to drop a bomb ----
   const stickEl = $('stick'), knob = $('knob');
-  const REACH = 46, SLOP = 10, TAP_MS = 250;      // joystick size, how far a finger may wobble and how long it may stay down and still be a tap
+  const REACH = 32, SLOP = 10, TAP_MS = 250;      // joystick size, how far a finger may wobble and how long it may stay down and still be a tap
   const stick = { id: null, x: 0, y: 0, dx: 0, dy: 0 }, touches = new Map(), keys = new Set();
   function drawStick() { stickEl.style.left = stick.x + 'px'; stickEl.style.top = stick.y + 'px'; knob.style.transform = `translate(${stick.dx}px, ${stick.dy}px)`; stickEl.classList.toggle('on', stick.id !== null); }
   function steer(x, y) {
@@ -276,7 +289,6 @@
     for (const f of fx) scene.remove(f.obj); fx = []; for (const q of heavy) q.p = []; puffs.p = []; bits.p = []; shake = slow = flash.intensity = 0;
     dyn.clear(); floor.clean(LEVELS[n].walkers); over = 0; dance = 0;
     sim = new Sim(LEVELS[n]);
-    stones.count = sim.stones.length; const m = new THREE.Matrix4(); sim.stones.forEach((s, i) => { stones.setMatrixAt(i, m.makeTranslation(s.x, 0, s.z)); stones.setColorAt(i, tmpC.set('#fff')); }); stones.instanceMatrix.needsUpdate = true; stones.instanceColor.needsUpdate = true;
     heroM = M.hero(); dyn.add(heroM); heroM.rot = 0; heroM.phase = 0; heroM.squash = 0;
     mobM = new Map(); bombM = new Map(); dolls = [];
     sim.mobs.forEach(addMob);
@@ -310,8 +322,9 @@
       b.ring.position.y = .03; b.disc.position.y = .02; b.dome.position.y = T.blastY; b.dome.scale.setScalar(R); b.dome.renderOrder = 4; b.add(b.ring, b.disc, b.dome);
       heroM.squash = 1; sfx.place(); hud(); replay($('bombs'), 'pop');
     } else if (e.t === 'blast') { blast(e); sfx.blast(); buzz(35); }
-    else if (e.t === 'break') { smash(e); if (time - crackAt > .04) { crackAt = time; sfx.crack(); } shake = Math.min(.5, shake + .05); }
-    else if (e.t === 'crack') { chip(e); sfx.clang(); }
+    else if (e.t === 'break') { smash(e); if (time - crackAt > .04) { crackAt = time; e.crate.kind === 's' ? sfx.rock(1) : sfx.crack(); } shake = Math.min(.5, shake + .05); }
+    else if (e.t === 'crack') { chip(e); if (time - crackAt > .04) { crackAt = time; e.crate.kind === 's' ? sfx.rock(.6) : sfx.clang(); } }
+    else if (e.t === 'tnt') sfx.fizz();
     else if (e.t === 'respawn') { const p = e.mob; addMob(p); poof(p.x, .4, p.z, 8); }
     else if (e.t === 'lit') { sfx.fizz(); }
     else if (e.t === 'thud') { if (time - thudAt > .05) { thudAt = time; sfx.thud(e.v); } if (e.v > 4) { poof(e.x, Math.max(.1, e.y - .5), e.z, 3, '#e2dccb'); shake = Math.min(.5, shake + .03); } }
@@ -347,7 +360,7 @@
   $('sound').onclick = () => { save.sound = !save.sound; store(); $('sound').textContent = `Sound: ${save.sound ? 'on' : 'off'}`; sfx.place(); };
 
   // ---- drawing one frame ----
-  let time = 0, acc = 0;
+  let time = 0, acc = 0, hotN = 0, frames = 0;
   const Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), P = new V(), S = new V(1, 1, 1), X = new THREE.Matrix4();
   function walkAnim(o, moving, speed, dt) {
     o.amp = lerp(o.amp || 0, moving ? 1 : 0, 1 - Math.exp(-dt * 16)); if (moving) o.phase += dt * speed;
@@ -358,15 +371,17 @@
   function draw(dt, a) {
     const live = sim.bombs;
     // crates. Those a live bomb will break glow
-    const glow = .5 + .5 * Math.sin(time * 11), n = { wood: 0, iron: 0, cracked: 0 };
+    const glow = .5 + .5 * Math.sin(time * 11), n = {}; for (const k in crates) n[k] = 0;
     for (const c of sim.crates) {
       const b = c.body, p = b.position, q = b.previousPosition; let hot = 0;
-      for (const k of live) if (!hot && sim.hitsCrate(k, c)) hot = 1;
+      if (live.length !== hotN || (frames + c.id) % 6 === 0) { c.aim = 0; for (const k of live) if (!c.aim && sim.hitsCrate(k, c)) c.aim = 1; } hot = c.aim || 0;     // rechecked a few at a time, it is a lot of measuring
       c.hot = lerp(c.hot || 0, hot, 1 - Math.exp(-dt * 14));
       P.set(lerp(q.x, p.x, a), lerp(q.y, p.y, a), lerp(q.z, p.z, a)); Q.copy(b.previousQuaternion).slerp(Q2.copy(b.quaternion), a);
-      const kind = !c.iron ? 'wood' : c.hp > 1 ? 'iron' : 'cracked'; crates[kind].setMatrixAt(n[kind], X.compose(P, Q, S)); const tone = .94 + (c.id * 7 % 5) * .03, h = c.hot * (.5 + .5 * glow);
+      const kind = lookOf(c); if (c.fuse > 0) { const w = 1 + .1 * (1 - c.fuse / T.tntFuse); S.set(w, w, w); } else S.set(1, 1, 1);
+      crates[kind].setMatrixAt(n[kind], X.compose(P, Q, S)); const tone = .94 + (c.id * 7 % 5) * .03, h = c.fuse > 0 ? 2 : c.hot * (.5 + .5 * glow);
       crates[kind].setColorAt(n[kind]++, tmpC.setRGB(tone + h * 1.3, tone + h * .85, tone + h * .5));
     }
+    hotN = live.length; frames++;
     for (const k in crates) { crates[k].count = n[k]; crates[k].instanceMatrix.needsUpdate = true; crates[k].instanceColor.needsUpdate = true; }
 
     // hero

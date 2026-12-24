@@ -1,83 +1,129 @@
 /* Levels. Each one is made by hand around a single idea.
    The arena is 9 wide (x -4.5 to 4.5) and 11 deep (z -5.5 at the back to 5.5 at the front).
+
+   Blocks, one letter each:   w wood, 1 hit     i iron, 2 hits     s stone, 3 hits, shields what is behind it     t TNT
+   A stack is written from the bottom up, and an n at the end is a ninja standing on top: 'wsn'
+
      tip       shown when the level starts
-     stones    [x, z]                 never break, and shield what is behind them
-     stacks    { x, z, h, rot, kind } a column h crates high. kind is one letter per crate from the bottom:
-                                      w wood, i iron (2 health). Left out, all are wood
-     rows      { x, z, n: [3, 2, 1], rot }   a brick wall, bottom row first
-     pyramids  { x, z, n, rot }       n x n at the bottom
-     ninjas    [x, z] or [x, z, 'stay']      stand on whatever is there. On the ground they wander, unless they stay
-     walkers   { route: [[x, z], ...], loop, count }   bombs that walk a fixed route, back and forth or in a loop.
-                                      A blast lights them, they run on about 2.9 crates, then go off
+     map       11 rows of 9, back to front. A letter is one block, n a ninja on the ground, P the hero, . nothing
+     tall      { A: 'wwn' }  letters in the map that stand for a stack
+     stacks    { x, z, kind, rot }   stacks that are not on the map's squares
+     pyramids  { x, z, n, rot, ninja, core }   n x n at the bottom. core: what the hidden middle is made of
+     walkers   { route: [[x, z], ...], loop, count }   bombs that walk a route, back and forth or in a loop.
+               A blast lights them, they run on about 2.9 blocks, then go off.
+               A new one starts after 5 seconds, unless once is set
      par       bombs for three stars. One more is two stars
    After changing a level run: node tools/check_winnable.js */
 (function () {
-  // a row of stones with a hole in the middle that a walking bomb fits through and the hero does not
-  const wall = z => [-4.08, -3.235, -2.39, -1.545, -0.7, 0.7, 1.545, 2.39, 3.235, 4.08].map(x => [x, z]);
-  // a closed stone room with the same kind of hole in its front
-  const room = (cx, cz) => {
-    const s = [-1.545, -0.7725, 0, 0.7725, 1.545], out = [[-1.545, 1.545], [-0.7, 1.545], [0.7, 1.545], [1.545, 1.545]];
-    for (const a of s) { out.push([a, -1.545]); if (Math.abs(a) < 1.5) out.push([-1.545, a], [1.545, a]); }
-    return out.map(([x, z]) => [cx + x, cz + z]);
-  };
+  const row = (z, xs, kind = 's') => xs.map(x => ({ x, z, kind }));
+  const HOLE = [-3.83, -2.83, -1.83, -0.83, 0.83, 1.83, 2.83, 3.83];      // a wall whose middle gap only a walking bomb fits through
 
   window.LEVELS = [
     // One bomb between two crates gets both
     { name: 'First fuse', bombs: 4, par: 2, start: [0, 3.6],
-      stones: [[-3, -3], [3, -3], [-3, 1], [3, 1], [0, -4], [-1.5, 4.6], [1.5, 4.6]],
-      stacks: [{ x: -0.85, z: -0.6, h: 1 }, { x: 0, z: -1.7, h: 1 }, { x: 0.85, z: -0.6, h: 1 },
-        { x: -4, z: -4.8, h: 1 }, { x: 4, z: -4.8, h: 1 }, { x: -2.9, z: -1, h: 1, rot: 12 }, { x: 2.9, z: -1, h: 1, rot: -12 }],
-      ninjas: [[-0.85, -0.6], [0.85, -0.6], [2.9, -1]] },
+      stacks: [{ x: -0.9, z: -0.6, kind: 'wn' }, { x: 0.9, z: -0.6, kind: 'wn' }, { x: 0, z: -1.9, kind: 'w' }, { x: 2.9, z: -1, kind: 'wn', rot: -12 }, { x: -2.9, z: -1, kind: 'w', rot: 12 },
+        { x: -4, z: -4.9, kind: 'w' }, { x: 4, z: -4.9, kind: 'w' }, ...row(-3, [-3, 3]), ...row(1, [-3, 3]), ...row(-4.2, [0]), ...row(4.6, [-1.6, 1.6])] },
 
-    // The blast cannot reach the top, so take out the bottom. The two towers in the middle can share a bomb
-    { name: 'Timber', tip: 'Too high to hit. Blow up the bottom and let them fall.', bombs: 4, par: 3, start: [0, 4.4],
-      stones: [[-4, 2.4], [4, 2.4], [-2.6, -4.9], [2.6, -4.9], [0, 2.2]],
-      stacks: [{ x: -0.9, z: -0.4, h: 3 }, { x: 0.9, z: -0.4, h: 4 }, { x: -3.6, z: -1.8, h: 4, rot: 20 }, { x: 3.6, z: -1.8, h: 3, rot: -20 },
-        { x: -2.2, z: 3.9, h: 1, rot: 10 }, { x: 2.4, z: 3.7, h: 2, rot: -8 }, { x: 0, z: -4.6, h: 2 }],
-      ninjas: [[-0.9, -0.4], [0.9, -0.4], [-3.6, -1.8], [3.6, -1.8]] },
+    // Out of reach at the top, so take out the bottom. The two in the middle can share a bomb
+    { name: 'Timber', tip: 'Too high to hit. Blow up the bottom and let them fall.', bombs: 5, par: 3, start: [0, 4.4],
+      stacks: [{ x: -1, z: -0.4, kind: 'wwwn' }, { x: 1, z: -0.4, kind: 'wwswn' }, { x: -3.6, z: -1.8, kind: 'wwsin', rot: 20 }, { x: 3.6, z: -1.8, kind: 'wwin', rot: -20 },
+        { x: -2.2, z: 3.9, kind: 'w', rot: 10 }, { x: 2.4, z: 3.7, kind: 'ws', rot: -8 }, { x: 0, z: -4.6, kind: 'sw' }, ...row(2.4, [-4, 4]), ...row(-4.9, [-2.6, 2.6])] },
 
-    // Four ninjas, each with a stone at their back. The middle sees all of them
-    { name: 'The perfect spot', tip: 'Stones block the blast. Find the spot that sees everyone.', bombs: 4, par: 1, start: [3.4, 4.4],
-      stones: [[-1, -1.8], [1, -1.8], [-1, 0.2], [1, 0.2], [0, -3], [-2.2, -0.8], [2.2, -0.8],
-        [-3.9, -3.6], [3.9, -3.6], [-3.6, 2.6], [3.6, 2.2], [-1.6, 3.4], [1.4, 3.6]],
-      stacks: [{ x: -4, z: -4.9, h: 2 }, { x: 4, z: -4.9, h: 1 }, { x: -2.6, z: 4.8, h: 1, rot: 14 }],
-      ninjas: [[0, -2.1, 'stay'], [-1.3, -0.8, 'stay'], [1.3, -0.8, 'stay'], [0, 0.5, 'stay']] },
+    // First a way in, then the middle
+    { name: 'Walled in', tip: 'Break the wall, step in, and leave a present.', bombs: 4, par: 2,
+      map: ['.........',
+            '..swwws..',
+            '..wn.nw..',
+            '..w...w..',
+            '..w.n.w..',
+            '..swwws..',
+            '.........',
+            '.s.....s.',
+            '.........',
+            '....P....',
+            '.s.....s.'] },
 
-    // Iron takes two hits, or two bombs at once. On the right, wood under iron is the weak point. In the corner, a vault
-    { name: 'Iron', tip: 'Iron crates take two hits. Or two bombs at once.', bombs: 7, par: 5, start: [0, 4.2],
-      stones: [[-4, 1.8], [4, 1.8], [0, 1.4], [0, -4.8]],
-      stacks: [{ x: -2.2, z: 0, h: 2, kind: 'ii' }, { x: 2.2, z: 0, h: 4, kind: 'wwii' },
-        { x: -3, z: -4.95, h: 1, kind: 'i' }, { x: -3, z: -3.95, h: 1, kind: 'i' }, { x: -4, z: -3.95, h: 1, kind: 'i' },
-        { x: 3.4, z: -4, h: 2, kind: 'wi', rot: 10 }, { x: 0, z: -2.2, h: 1, kind: 'i', rot: 45 }],
-      ninjas: [[-2.2, 0], [2.2, 0], [-4, -4.95, 'stay']] },
+    // Iron takes two hits, or two bombs at once. On the right the wood underneath is the weak point
+    { name: 'Iron', tip: 'Iron takes two hits. Or two bombs at once.', bombs: 8, par: 6, start: [0, 4.2],
+      stacks: [{ x: -2.2, z: 0, kind: 'iin' }, { x: 2.2, z: 0, kind: 'wwiin' }, { x: -4, z: -4.95, kind: 'n' }, { x: -3, z: -4.95, kind: 'i' }, { x: -3, z: -3.95, kind: 'i' }, { x: -4, z: -3.95, kind: 'i' },
+        { x: 3.4, z: -4, kind: 'wi', rot: 10 }, { x: 0, z: -2.2, kind: 'i', rot: 45 }, ...row(1.9, [-4, 0, 4]), ...row(-4.9, [0])] },
 
-    // The big collapse
-    { name: 'Pyramid', tip: 'Eat away at the bottom until it all comes down.', bombs: 6, par: 4, start: [-2.2, 4.4],
-      stones: [[-4, 0.9], [4, 1.9], [-1.6, -4.9], [1.6, -4.9], [0.2, 4.4], [-4, 4.4], [3.4, 4.2]],
-      stacks: [{ x: -3.7, z: -3.6, h: 1 }, { x: 3.7, z: -3.6, h: 2 }, { x: 3.7, z: 0.6, h: 1 }],
-      pyramids: [{ x: 0, z: -0.7, n: 4, rot: 45 }],
-      ninjas: [[0, -0.7], [-3.7, -3.6], [3.7, -3.6], [3.7, 0.6]] },
+    // Three ninjas, each with a stone at their back. The middle sees all of them
+    { name: 'The perfect spot', tip: 'Stone blocks the blast and takes three hits. Find the spot that sees everyone.', bombs: 4, par: 1, start: [3.4, 4.6],
+      stacks: [...row(-1.85, [-1.05, 1.05]), ...row(0.25, [-1.05, 1.05]), ...row(-3.1, [0]), ...row(-0.8, [-2.3, 2.3]),
+        { x: 0, z: -2.1, kind: 'n' }, { x: -1.3, z: -0.8, kind: 'n' }, { x: 1.3, z: -0.8, kind: 'n' },
+        { x: -4, z: -4.9, kind: 'ws' }, { x: 4, z: -4.9, kind: 'sw' }, { x: -2.8, z: 3.6, kind: 'w', rot: 14 }, { x: 2, z: 3.2, kind: 's' }] },
 
-    // You do not fit through the hole, the walking bomb does. Light it just before it goes in
-    { name: 'Special delivery', tip: 'You can’t get in, but the walking bomb can. Light it and it runs on.', bombs: 5, par: 2, start: [2.4, 4.2],
-      stones: [...wall(-1), [-4, 4.8], [4, 4.8], [2.2, 1.6]],
-      stacks: [{ x: 3.6, z: 2.2, h: 2 }, { x: -3.8, z: 3.4, h: 1, rot: 10 }],
-      ninjas: [[-0.95, -3.3, 'stay'], [0.95, -3.3, 'stay'], [0, -4, 'stay'], [3.6, 2.2]],
+    // One bomb at the start of the trail does everything
+    { name: 'Powder trail', tip: 'TNT goes off when a blast touches it. Follow the trail.', bombs: 4, par: 1, start: [0.6, 4.6],
+      map: ['..sssss..',
+            '..sn.ns..',
+            '..s.t.s..',
+            '..sstss..',
+            '.........',
+            '.........',
+            '.........',
+            '.........',
+            '.........',
+            '.........',
+            '.........'],
+      stacks: [{ x: 0, z: -0.6, kind: 't' }, { x: -0.2, z: 0.8, kind: 't' }, { x: -1.4, z: 1.7, kind: 't', rot: 15 }, { x: -2.6, z: 2.5, kind: 't' },
+        { x: 1.2, z: 0.5, kind: 't', rot: 20 }, { x: 2.5, z: 1.1, kind: 't' }, { x: 3.7, z: 1.3, kind: 'wwn' }, { x: -3.8, z: 2, kind: 'wwn' }] },
+
+    // TNT sits in the middle of the bottom layer. Dig to it
+    { name: 'Pyramid', tip: 'Something is hidden in the middle. Dig for it.', bombs: 7, par: 4, start: [-2.2, 4.4],
+      pyramids: [{ x: 0, z: -0.7, n: 4, rot: 45, ninja: true, core: 't' }],
+      stacks: [{ x: -3.7, z: -3.8, kind: 'wn' }, { x: 3.7, z: -3.8, kind: 'wwn' }, { x: 3.8, z: 0.9, kind: 'wn' }, ...row(1.2, [-4]), ...row(2.3, [3.9]), ...row(-4.9, [-1.6, 1.6]), ...row(4.6, [0.2, -4, 3.4])] },
+
+    // From up there a blast reaches both sides. On the right the TNT climbs up to a ninja nothing else can reach
+    { name: 'Over the wall', tip: 'TNT on top of a wall reaches the other side.', bombs: 5, par: 2,
+      map: ['.........',
+            'sssss....',
+            's...s...D',
+            'ssAss...C',
+            '........B',
+            '........t',
+            '.........',
+            '.w.....s.',
+            '.........',
+            '....P....',
+            's.......s'],
+      tall: { A: 'st', B: 'st', C: 'sst', D: 'sssn' },
+      stacks: [{ x: -2.55, z: -2.95, kind: 'n' }, { x: -1.45, z: -2.95, kind: 'n' }] },
+
+    // You do not fit through the gap, the walking bomb does. Light it just before it goes in
+    { name: 'Special delivery', tip: 'You can’t fit through the gap. The walking bomb can. Light it and it runs on.', bombs: 5, par: 2, start: [2.2, 4.2],
+      stacks: [...row(-1, HOLE), { x: -0.95, z: -3.3, kind: 'n' }, { x: 0.95, z: -3.3, kind: 'n' }, { x: 0, z: -4, kind: 'n' }, { x: 3.7, z: 2.2, kind: 'wwn' }, { x: -3.8, z: 3.6, kind: 'w', rot: 10 },
+        ...row(4.9, [-4, 4]), { x: 2.2, z: 1.4, kind: 'sw' }, { x: -3.6, z: -4.6, kind: 'sw' }, { x: 3.6, z: -4.6, kind: 'ws' }],
       walkers: [{ route: [[-2.6, 1.7], [0, 1.7], [0, -3]] }] },
 
-    // Crates stand on the route. Clear them, then deliver
-    { name: 'Open the gate', tip: 'Crates turn the walking bomb back. Clear its way.', bombs: 6, par: 4, start: [2.6, 4.4],
-      stones: [...room(1, -2.6), [-2.6, 2.6], [-2.6, 3.5], [-2.6, -0.6], [-2.6, -1.5], [-2.6, 4.4]],
-      stacks: [{ x: -3.7, z: 1.5, h: 1 }, { x: -1.6, z: 0.6, h: 1, kind: 'i' }, { x: 3.6, z: 2.6, h: 3 }, { x: -3.8, z: -4.6, h: 1 }],
-      ninjas: [[0.3, -2.9, 'stay'], [1.7, -2.9, 'stay'], [1, -3.3, 'stay'], [3.6, 2.6]],
-      walkers: [{ route: [[-3.7, 4.6], [-3.7, 0.6], [1, 0.6], [1, -2.5]] }] },
+    // Blocks stand on the route. Clear them, then deliver
+    { name: 'Open the gate', tip: 'Blocks turn the walking bomb back. Clear its way.', bombs: 7, par: 4, start: [2.4, 4.4],
+      stacks: [...row(-4.7, [-1, 0, 1, 2, 3]), ...row(-3.7, [-1, 3]), ...row(-2.7, [-1, 3]), ...row(-1.7, [-1, 3]), ...row(-0.7, [-1, 0.17, 1.83, 3]),
+        { x: 0.2, z: -2.9, kind: 'n' }, { x: 1.8, z: -2.9, kind: 'n' }, { x: 1, z: -3.5, kind: 'n' }, { x: 3.7, z: 2.6, kind: 'wwsn' },
+        { x: -3.7, z: 1.6, kind: 'w' }, { x: -1.6, z: 0.7, kind: 'i' }, ...row(2.6, [-2.5]), ...row(3.6, [-2.5]), { x: -2.5, z: 4.6, kind: 'sw' }, { x: -2.6, z: -0.7, kind: 'ws' }, { x: -3.8, z: -4.6, kind: 'w' }],
+      walkers: [{ route: [[-3.7, 4.6], [-3.7, 0.7], [1, 0.7], [1, -2.6]] }] },
 
-    // One bomb can set off the whole ring
-    { name: 'Chain reaction', tip: 'Light one and get out of the way.', bombs: 4, par: 2, start: [0, 4.6],
-      stones: [[-4.05, 4.6], [4.05, 4.6], [-1.5, 3.9], [1.5, 3.9]],
-      stacks: [{ x: -3.8, z: -1.8, h: 2 }, { x: 3.8, z: -1.8, h: 2 }, { x: -3.8, z: 1.4, h: 2 }, { x: 3.8, z: 1.4, h: 2 }, { x: 0, z: -4.4, h: 2 }],
-      pyramids: [{ x: 0, z: -0.4, n: 2 }],
-      ninjas: [[0, -0.4], [-3.8, -1.8], [3.8, -1.8], [-3.8, 1.4], [3.8, 1.4], [0, -4.4]],
-      walkers: [{ route: [[-2.6, -3.1], [2.6, -3.1], [2.6, 2.3], [-2.6, 2.3]], loop: true, count: 7 }] },
+    // One bomb sets off the whole ring, and the TNT carries it to the middle
+    { name: 'Chain reaction', tip: 'Light one and get out of the way. There are no new ones.', bombs: 4, par: 2, start: [0, 4.6],
+      pyramids: [{ x: 0, z: -0.4, n: 2, ninja: true }],
+      stacks: [{ x: -3.5, z: -1.7, kind: 'wwn' }, { x: 3.5, z: -1.7, kind: 'wwn' }, { x: -3.5, z: 1.1, kind: 'wwn' }, { x: 3.5, z: 1.1, kind: 'wwn' }, { x: 0, z: -4, kind: 'wwn' }, { x: 1.55, z: -0.4, kind: 't' }, { x: -1.55, z: -0.4, kind: 't' },
+        ...row(4.7, [-4, 4]), ...row(3.8, [-1.6, 1.6])],
+      walkers: [{ route: [[-2.6, -3.1], [2.6, -3.1], [2.6, 2.3], [-2.6, 2.3]], loop: true, count: 8, once: true }] },
+
+    // Everything at once
+    { name: 'The fortress', tip: 'Walls, iron, TNT. All yours.', bombs: 8, par: 5,
+      map: ['sssssssss',
+            's..n.n..s',
+            's..iti..s',
+            's..tAt..s',
+            's.......s',
+            'sssiwisss',
+            '.........',
+            'B.......C',
+            '...t.t...',
+            '.s.....s.',
+            '....P....'],
+      tall: { A: 'iwwn', B: 'wwsn', C: 'wwin' } },
   ];
 })();
