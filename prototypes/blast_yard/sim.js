@@ -37,6 +37,7 @@
     s: { name: 'stone', hp: 3, mass: 9 },    // also shields what is behind it, and does not get shoved
     t: { name: 'tnt', hp: 1, mass: 3 },      // goes off like a bomb when a blast hits it or it falls. Not shoved either, so trails stay in line
   };
+  const SOLID_PROPS = { cactus: 0.2, tree: 0.24, bush: 0.27, plant: 0.25, ac: 0.42, antenna: 0.3, dish: 0.26, barrel: 0.27 };      // radius. Any blast clears them. Others are only for looks
   const CRATE = 1, HERO = 2, MOB = 4, SOLID = 8, DOLL = 16, FLOOR = 32;
   const crateMat = new Material('crate'), mobMat = new Material('mob'), slideMat = new Material('slide');
   const tmp = new Vec3(), tmp2 = new Vec3(), CUBE = [T.crate, T.crate, T.crate];
@@ -73,7 +74,7 @@
   // House description -> panels, in the house's own frame. Each knows what rests on it
   function buildHouse(o) {
     const K = HOUSES[o.type], T0 = T.slab, W = T.wall, out = [], top = K.tiers.length - 1; let y = 0, roof = null;
-    const add = (name, kind, side, x, cy, z, sx, sy, sz, more) => out.push({ name, kind, side, l: [x, cy, z], size: [sx, sy, sz], parts: K.parts[name] || [], ground: cy - sy / 2 < 0.05, above: [], ...more });
+    const add = (name, kind, side, x, cy, z, sx, sy, sz, more) => (K.open || []).includes(name) || out.push({ name, kind, side, l: [x, cy, z], size: [sx, sy, sz], parts: K.parts[name] || [], ground: cy - sy / 2 < 0.05, above: [], ...more });
     K.tiers.forEach((t, k) => {
       const w = t.w * K.u, d = t.d * K.u, ox = (t.x || 0) * K.u, oz = (t.z || 0) * K.u, dd = (d - 2 * W) / t.d, cy = y + K.h / 2;
       for (let i = 0; i < t.w; i++) { const x = (i + 0.5) * K.u - w / 2; add(`${k}+z${i}`, 'wall', '+z', ox + x, cy, oz + d / 2 - W / 2, K.u, K.h, W, { tier: k }); add(`${k}-z${i}`, 'wall', '-z', ox - x, cy, oz - d / 2 + W / 2, K.u, K.h, W, { tier: k }); }
@@ -114,7 +115,7 @@
         w.addBody(b); return b;
       };
       const { halfW: W, halfD: D } = T;
-      this.island = level.island || null;     // { a, b }: an oval you can be blown off. Without it the arena has walls
+      this.island = level.island ? { p: 2, ...level.island } : null;     // { a, b, p }: an edge you can be blown over. p 2 is an oval, 7 a rounded square. Without an island the arena has walls
       solid(0, -1, 0, W + 3, 1, D + 3, FLOOR);
       if (!this.island) {
       solid(-W - 1, 8, 0, 1, 10, D + 2); solid(W + 1, 8, 0, 1, 10, D + 2);
@@ -137,7 +138,7 @@
       for (const w of level.walkers || []) for (let i = 0; i < (w.count || 1); i++) this.addWalker(w, i / (w.count || 1));
       this.panels = []; this.houses = [];
       for (const o of level.houses || []) this.addHouse(o);
-      this.props = (level.props || []).map(([kind, x, z, size = 1]) => ({ kind, x, z, size, r: kind === 'cactus' ? 0.2 * size : 0 }));
+      this.props = (level.props || []).map(([kind, x, z, size = 1]) => ({ kind, x, z, size, r: (SOLID_PROPS[kind] || 0) * size }));
       this.targets = this.mobs.filter(m => m.kind === 'ninja').length;
 
       const [hx, hz] = plan.start;
@@ -157,6 +158,7 @@
         this.world.addBody(body); this.panels.push(p);
       }
       this.houses.push(house);
+      if (o.inside) { const u = HOUSES[o.type].u, x = o.inside[0] * u, z = o.inside[1] * u; this.addNinja(o.x + x * c + z * n, o.z - x * n + z * c, 0); this.mobs[this.mobs.length - 1].inside = true; }
       if (o.ninja) { const u = HOUSES[o.type].u, x = roof[0] + o.ninja[0] * u, y = roof[1], z = roof[2] + o.ninja[1] * u; this.addNinja(o.x + x * c + z * n, o.z - x * n + z * c, y, house); }
     }
     hitsPanel(p, q) { return !q.falling && this.near(p, q.body.position, 0.75) && this.covered(p, q.body.position, q.pts, q.body.quaternion); }
@@ -186,10 +188,11 @@
         if (this.dropped(p, b.position, b.velocity) > 0.3 || p.age > 1.7) this.breakPanel(p, { x: b.position.x, y: b.position.y - 0.5, z: b.position.z }, 'fall');
       }
     }
+    rim(x, z, r) { const { a, b, p } = this.island; return Math.abs(x / (a - r)) ** p + Math.abs(z / (b - r)) ** p; }        // over 1 is past the edge
     // Past the edge of the island there is no floor
     overEdge(b) {
-      if (!this.island || b.lost) return; const p = b.position, { a, b: d } = this.island;
-      if ((p.x / a) ** 2 + (p.z / d) ** 2 > 1) { b.lost = true; b.collisionFilterMask &= ~FLOOR; b.wakeUp(); const l = Math.hypot(p.x, p.z) || 1; b.velocity.x += p.x / l * 0.8; b.velocity.z += p.z / l * 0.8; }
+      if (!this.island || b.lost) return; const p = b.position;
+      if (this.rim(p.x, p.z, 0) > 1) { b.lost = true; b.collisionFilterMask &= ~FLOOR; b.wakeUp(); const l = Math.hypot(p.x, p.z) || 1; b.velocity.x += p.x / l * 0.8; b.velocity.z += p.z / l * 0.8; }
     }
 
     addNinja(x, z, feet, house) {
@@ -324,7 +327,7 @@
     }
 
     free(x, z, r, skipBombs) {
-      if (this.island ? (x / (this.island.a - r)) ** 2 + (z / (this.island.b - r)) ** 2 > 1 : Math.abs(x) > T.halfW - r || Math.abs(z) > T.halfD - r) return false;
+      if (this.island ? this.rim(x, z, r) > 1 : Math.abs(x) > T.halfW - r || Math.abs(z) > T.halfD - r) return false;
       for (const p of this.props) if (p.r && Math.hypot(p.x - x, p.z - z) < p.r + r) return false;
       if (!skipBombs) for (const b of this.bombs) if (Math.hypot(b.x - x, b.z - z) < r + 0.3) return false;
       return this.clearOfCrates(x, z, r);
@@ -370,7 +373,7 @@
           if (c.inside || f < 1e-4) { dx = h.x - p.x; dz = h.z - p.z; f = Math.hypot(dx, dz) || 1; depth = 0.08; }
           out(dx / f, dz / f, depth);
         }
-        if (this.island) { const k = Math.hypot(h.x / (this.island.a - r), h.z / (this.island.b - r)); if (k > 1) { h.x /= k; h.z /= k; } }
+        if (this.island) { const k = this.rim(h.x, h.z, r) ** (1 / this.island.p); if (k > 1) { h.x /= k; h.z /= k; } }
         else { h.x = Math.max(-Wx, Math.min(Wx, h.x)); h.z = Math.max(-Wz, Math.min(Wz, h.z)); }
         if (!moved) break;
       }

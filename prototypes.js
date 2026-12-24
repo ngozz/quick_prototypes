@@ -14,7 +14,7 @@ window.PROTOTYPES = [
   { id: 'inkfold', name: 'Inkfold', date: '2026-12-24', controls: 'Drag',
     about: 'Fold a sheet of wet ink and watch every fold print a mirror image. See where the ink will land before you let go, and fill the picture. Ten handmade blots.' },
   { id: 'blast_yard', name: 'Blast Yard', date: '2026-12-24', controls: 'Drag and tap',
-    about: 'Drop a few bombs, topple stacks, light TNT trails and send walking bombs after the ninjas. Twelve small puzzles, one new idea in each.' },
+    about: 'Blow the walls out from under rooftop ninjas, light TNT trails and send walking bombs. Twelve small puzzles on an island, in the desert and on a city rooftop.' },
   { id: 'wood_puzzle', name: 'Wood Puzzle', date: '2026-12-18', controls: 'Tap or drag',
     about: 'Take wooden pieces off the pile and rebuild the picture in the order the ropes open it. Pieces you can’t place yet wait in the dock, so plan ahead.' },
   { id: 'lantern', name: 'Lantern', date: '2026-04-13', controls: 'Tap',

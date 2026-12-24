@@ -51,7 +51,7 @@ function play(level, seed) {
       for (const c of r.cells) { const d = Math.hypot(c[0] - at.x, c[1] - at.z); if (d < 1.4) spots.push([-Math.abs(d - 0.9) + rng() * 0.6, c]); }
     } else if (kind > 0.85 || !open.length) {                         // or break something: TNT, or a block close to a ninja
       const pos = c => c.body.position, d2 = c => Math.min(...alive.map(m => Math.hypot(pos(c).x - m.body.position.x, pos(c).z - m.body.position.z)));
-      const tnt = sim.crates.filter(c => c.kind === 't' && !c.fuse && r.cells.some(g => Math.hypot(g[0] - pos(c).x, g[1] - pos(c).z) < 1.4)), near = sim.crates.filter(c => pos(c).y < 1).sort((a, b) => d2(a) - d2(b)).slice(0, 14);
+      const tnt = sim.crates.filter(c => c.kind === 't' && !c.fuse && r.cells.some(g => Math.hypot(g[0] - pos(c).x, g[1] - pos(c).z) < 1.4)), near = sim.crates.filter(c => pos(c).y < 1 && r.cells.some(g => Math.hypot(g[0] - pos(c).x, g[1] - pos(c).z) < 1.3)).sort((a, b) => d2(a) - d2(b)).slice(0, 14);
       const c0 = tnt.length && rng() < 0.6 ? tnt[Math.floor(rng() * tnt.length)] : near[Math.floor(rng() * near.length)]; if (!c0) break; const q = pos(c0);
       for (const c of r.cells) { const d = Math.hypot(c[0] - q.x, c[1] - q.z); if (d < 1.4) spots.push([-Math.abs(d - 0.95) + rng() * 0.6, c]); }
     } else {                                                          // or aim near one ninja, best where others are close too
@@ -78,6 +78,20 @@ function play(level, seed) {
   return { won: sim.state === 'won', why: sim.why, sim };
 }
 
+// Things that overlap or hang over the edge when the level starts
+function layoutProblems(s) {
+  const box = (x, z, hx, hz, a, y0, y1, name) => ({ x, z, hx, hz, c: Math.cos(a), n: Math.sin(a), y0, y1, name }), list = [];
+  for (const c of s.crates) { const q = c.body.quaternion; list.push(box(c.x, c.z, 0.48, 0.48, 2 * Math.atan2(q.y, q.w), c.y - 0.48, c.y + 0.48, `${c.kind} block ${c.x},${c.z}`)); }
+  for (const h of s.houses) { const w = h.panels.filter(p => p.tier === 0), X = Math.max(...w.map(p => p.l[0] + p.size[0] / 2)), Z = Math.max(...w.map(p => p.l[2] + p.size[2] / 2)); list.push(box(h.x, h.z, X, Z, h.a, 0, 2.4, h.type)); }
+  for (const p of s.props) if (p.r) list.push(box(p.x, p.z, p.r * 0.9, p.r * 0.9, 0, 0, 1, `${p.kind} ${p.x},${p.z}`));
+  for (const m of s.mobs) if (m.kind === 'ninja' && !m.house && !m.inside) list.push(box(m.body.position.x, m.body.position.z, 0.25, 0.25, 0, m.body.position.y - 0.25, m.body.position.y + 0.6, 'ninja'));
+  list.push(box(s.hero.x, s.hero.z, 0.36, 0.36, 0, 0, 1, 'hero'));
+  const corners = b => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([i, j]) => [b.x + i * b.hx * b.c + j * b.hz * b.n, b.z - i * b.hx * b.n + j * b.hz * b.c]), out = [];
+  const apart = (a, b) => [[a.c, -a.n], [a.n, a.c], [b.c, -b.n], [b.n, b.c]].some(([x, z]) => { const f = o => corners(o).map(p => p[0] * x + p[1] * z), p = f(a), q = f(b); return Math.max(...p) <= Math.min(...q) + 0.01 || Math.max(...q) <= Math.min(...p) + 0.01; });
+  list.forEach((a, i) => { for (const b of list.slice(i + 1)) if (a.y0 < b.y1 - 0.05 && b.y0 < a.y1 - 0.05 && !apart(a, b)) out.push(`${a.name} / ${b.name}`); if (s.island && corners(a).some(([x, z]) => s.rim(x, z, 0) > 1)) out.push(`${a.name} over the edge`); });
+  return out;
+}
+
 LEVELS.forEach((level, n) => {
   if (only && only !== n + 1) return;
   // wake every crate and see whether the pile holds
@@ -86,6 +100,7 @@ LEVELS.forEach((level, n) => {
   const drift = Math.max(0, ...all.map(c => Math.hypot(c.body.position.x - c.x, c.body.position.y - c.y, c.body.position.z - c.z)));
   const onFoot = s.mobs.filter(m => m.alive).length === s.mobs.length && !s.panels.some(p => p.loose || p.falling);
 
+  const bad = layoutProblems(new Sim(level, seeded(1))); if (bad.length) console.log(`   ${n + 1} layout: ${bad.join('; ')}`);
   const wins = {}, why = {}; let best = null;
   const until = Date.now() + 30000; let played = 0;         // stop after 30 seconds a level
   for (let i = 0; i < tries && Date.now() < until; i++, played++) {
@@ -93,7 +108,7 @@ LEVELS.forEach((level, n) => {
     if (r.won) { wins[r.sim.used] = (wins[r.sim.used] || 0) + 1; if (!best || r.sim.used < best) best = r.sim.used; }
     else why[r.why] = (why[r.why] || 0) + 1;
   }
-  const ok = best && best <= level.par && drift < 0.1 && onFoot;
+  const ok = best && best <= level.par && drift < 0.1 && onFoot && !bad.length;
   console.log(`${ok ? 'ok ' : 'BAD'} ${n + 1} ${level.name}: ${s.crates.length} crates, drift ${drift.toFixed(3)}, slowest tick ${slow.toFixed(1)} ms, bombs ${level.bombs}, par ${level.par}, best ${best} in ${played} games, wins by bombs used ${JSON.stringify(wins)}, losses ${JSON.stringify(why)}`);
   if (!ok) process.exitCode = 1;
 });
