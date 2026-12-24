@@ -13,16 +13,16 @@
     startRate: 26, stopRate: 38,   // how fast the hero reaches full speed or stops. Higher is snappier
     heroR: 0.3,
     fuse: 2,
-    blast: 1,                 // radius of the sphere
+    blast: 1.5,               // radius of the sphere
     blastY: 0.5,              // how high its centre is. Half a crate up, so it also reaches a ninja standing on one crate
     caught: 0.05,             // anything with at least this share of its body inside the sphere is hit
-    pushReach: 3,             // crates whose middle is this near get shoved
-    mobReach: 2,              // the same for ninjas
+    pushReach: 3.5,           // crates whose middle is this near get shoved
+    mobReach: 2.5,            // the same for ninjas
     push: 6, sideways: 1.7, tumble: 7.5,   // how hard, how much of it sideways, how much spin
     fallKill: 1.6,            // a ninja that drops this far is out. Two crates are 1.96
     fallStun: 0.6,
     ninjaSpeed: 1.5, wanderSpeed: 0.95,
-    notice: 0.5,              // seconds before the bang that ninjas start running
+    notice: 0.7,              // seconds before the bang that ninjas start running
     walkerFuse: 0.45,
   };
   const CRATE = 1, HERO = 2, MOB = 4, SOLID = 8;
