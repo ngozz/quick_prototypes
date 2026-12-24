@@ -26,4 +26,5 @@ Anything else a game needs (scripts, source art, tools) stays in its own folder.
 
 - `prototypes/wood_puzzle/tools/build_level.py` cuts `source/portrait.png` into pieces and generates a pile that can be won.
 - `prototypes/lantern/check_winnable.py` checks whether every Lantern level can be solved.
+- `prototypes/lantern_garden/tools/check_levels.js` tries every way to play each Lantern Garden level and lists the ways that win. Run it with Node after changing a level or the rules in `sim.js`.
 - `prototypes/blast_yard/tools/check_winnable.js` plays every Blast Yard level many times without graphics and reports the fewest bombs that won. Run it with Node after changing a level or the numbers in `sim.js`.
