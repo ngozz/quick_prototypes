@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1b1628">
+<title>Snap Band</title>
+<style>
+  :root { color-scheme: dark; --page: #1b1628; --panel: #2c2540; --raised: #3b3256; --text: #f5f0ff; --soft: #b9aed2; --band: #ffb454; }
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--page); color: var(--text); font: 600 16px/1.35 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible { outline: 3px solid var(--band); outline-offset: 2px; }
+  svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  #top { position: fixed; z-index: 1; top: 0; left: 50%; transform: translateX(-50%); width: min(100%, 520px); padding: calc(10px + env(safe-area-inset-top)) 12px 0; pointer-events: none; }
+  #bar { display: flex; align-items: center; gap: 8px; }
+  #bar h1 { flex: 1; font-size: 21px; font-weight: 700; }
+  #bar button { pointer-events: auto; width: 44px; height: 44px; border-radius: 14px; background: var(--panel); color: var(--soft); display: grid; place-items: center; }
+  #bar button:hover { color: var(--text); background: var(--raised); }
+  #status { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; background: var(--panel); border-radius: 18px; padding: 8px 14px; min-height: 58px; }
+  #goal { display: flex; align-items: center; gap: 12px; } .more { color: var(--soft); font-size: 15px; }
+  .chip { display: flex; align-items: center; gap: 6px; font-size: 18px; font-variant-numeric: tabular-nums; } .chip.done { color: #7be39b; }
+  .dot { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 13px; color: #1b1628; }
+  .card { display: flex; gap: 3px; padding: 6px 8px; border-radius: 12px; background: var(--raised); box-shadow: inset 0 0 0 2px var(--band); }
+  .card.later { opacity: .45; box-shadow: none; padding: 5px 6px; margin: 0 -4px; } .card.later .dot { width: 18px; height: 18px; }
+  #snaps { text-align: right; line-height: 1.05; font-size: 13px; color: var(--soft); flex: none; } #snaps b { display: block; font-size: 27px; color: var(--text); font-variant-numeric: tabular-nums; } #snaps.low b { color: #ff8a7a; }
+  #tip { text-align: center; text-wrap: balance; margin-top: 8px; font-size: 15px; color: var(--soft); min-height: 2.7em; }
+  dialog { margin: auto; border: 0; border-radius: 26px; background: var(--panel); color: var(--text); width: min(calc(100% - 32px), 340px); padding: 24px 20px 20px; text-align: center; }
+  dialog::backdrop { background: #0d0a16b0; }
+  dialog h2 { font-size: 25px; line-height: 1.15; } dialog p { color: var(--soft); margin: 8px 0 18px; }
+  .go, .quiet { width: 100%; height: 52px; border-radius: 18px; font-size: 18px; font-weight: 700; } .go { background: var(--band); color: #2b1a00; } .go:hover { background: #ffc67d; } .quiet { background: var(--raised); margin-top: 10px; font-size: 16px; } .quiet:hover { background: #4a4069; }
+  #list { display: grid; gap: 8px; margin: 16px 0 6px; } #list button { height: 50px; border-radius: 15px; background: var(--raised); display: flex; align-items: center; justify-content: space-between; padding: 0 16px; } #list button:hover { background: #4a4069; } #list [aria-current=true] { box-shadow: inset 0 0 0 2px var(--band); } #list i { font-style: normal; color: #7be39b; font-size: 14px; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A box of colored balls. Drag over balls of one color to stretch a band around them."></canvas>
+<div id="top">
+  <div id="bar"><button id="menu" aria-label="Levels"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button><h1 id="name"></h1>
+    <button id="restart" aria-label="Start over"><svg viewBox="0 0 24 24"><path d="M19.500 12a7.500 7.500 0 1 1-2.400-5.500"/><path d="M19.500 3.500v4h-4"/></svg></button><button id="sound"></button></div>
+  <div id="status"><div id="goal"></div><div id="snaps"><b></b>snaps</div></div>
+  <p id="tip"></p>
+</div>
+<dialog id="end"><h2 id="endTitle"></h2><p id="endText"></p><button class="go" id="next"></button><button class="quiet" id="again">Play this level again</button></dialog>
+<dialog id="levels" aria-labelledby="lt"><h2 id="lt">Levels</h2><div id="list"></div><button class="quiet" id="close">Close</button></dialog>
+<script src="sim.js"></script>
+<script src="levels.js"></script>
+<script src="game.js"></script>
+<script src="../../fresh.js"></script>
+</body>
+</html>

@@ -28,6 +28,7 @@ Anything else a game needs (scripts, source art, tools) stays in its own folder.
 - `prototypes/lantern/check_winnable.py` checks whether every Lantern level can be solved.
 - `prototypes/one_thread/tools/check_levels.js` finds the least thread that finishes each One Thread picture and how often two simple players win. Run it with Node after changing a picture or the rules in `sim.js`.
 - `prototypes/lantern_garden/tools/check_levels.js` tries every way to play each Lantern Garden level and lists the ways that win. Run it with Node after changing a level or the rules in `sim.js`.
+- `prototypes/snap_band/tools/check_levels.js` plays every Snap Band level with a planning, a sensible and a careless player and reports how often each wins. Run it with Node after changing a level or the rules in `sim.js`.
 - `prototypes/big_catch/tools/check_levels.js` finds the fewest hooks that clear each Big Catch pond and how often careless players manage it. Run it with Node after changing a pond or the rules in `sim.js`.
 - `prototypes/leaky_boat/tools/check_levels.js` finds a way to save every Leaky Boat level and reports how often different kinds of player win. Run it with Node after changing a level or the rules in `sim.js`.
 - `prototypes/inkfold/tools/check_levels.js` tries every way to fold each Inkfold level and reports how many win, and how many wrong folds look tempting. It also checks that the preview matches the real fold. Run it with Node after changing a level or the rules in `sim.js`.

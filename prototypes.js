@@ -5,6 +5,8 @@ window.PROTOTYPES = [
     about: 'Hang lanterns in a night garden and give every flower exactly the light it wants. Lanterns block each other, so shadows matter as much as light. Ten handmade puzzles.' },
   { id: 'one_thread', name: 'One Thread', date: '2026-12-24', controls: 'Drag or tap',
     about: 'Sew the picture before the spool runs out. The thread also travels behind the cloth, so pick which line comes next with care. Ten pictures.' },
+  { id: 'snap_band', name: 'Snap Band', date: '2026-12-24', controls: 'Drag',
+    about: 'Stretch a rubber band around balls of one color and let it snap. Bend it around pegs, put out bombs and fill mixed orders in five quick levels.' },
   { id: 'big_catch', name: 'Big Catch', date: '2026-12-24', controls: 'Drag',
     about: 'Feed small fish to bigger ones on a single line, then haul the whole chain up. Clear each pond before you run out of hooks. Five ponds.' },
   { id: 'leaky_boat', name: 'Leaky Boat', date: '2026-12-24', controls: 'Drag',
