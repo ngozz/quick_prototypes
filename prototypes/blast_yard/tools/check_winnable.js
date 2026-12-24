@@ -43,8 +43,8 @@ function play(level, seed) {
     for (const c of r.cells) {
       const d = Math.hypot(c[0] - m.body.position.x, c[1] - m.body.position.z);
       if (d > 3.2) continue;
-      let v = -Math.abs(d - 0.9) + rng() * 0.8;
-      for (const o of alive) if (o !== m && Math.hypot(c[0] - o.body.position.x, c[1] - o.body.position.z) < 1.8) v += 0.6;
+      let v = -Math.abs(d - 0.8) * 1.5 + rng() * 0.8;
+      for (const o of alive) if (o !== m && Math.hypot(c[0] - o.body.position.x, c[1] - o.body.position.z) < 1.3) v += 0.6;
       spots.push([v, c]);
     }
     if (!spots.length) return { won: false, why: 'cannot reach', sim };

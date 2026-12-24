@@ -1,7 +1,7 @@
 /* Every game on the home screen. Newest date is featured at the top.
    To add one: create prototypes/<id>/ with index.html and cover.webp, then add a line here. */
 window.PROTOTYPES = [
-  { id: 'blast_yard', name: 'Blast Yard', date: '2026-12-24', controls: 'Joystick and tap',
+  { id: 'blast_yard', name: 'Blast Yard', date: '2026-12-24', controls: 'Drag and tap',
     about: 'Run around a small arena, drop a few bombs and topple crate stacks to defeat every ninja. Get clear before your own bomb goes off.' },
   { id: 'wood_puzzle', name: 'Wood Puzzle', date: '2026-12-18', controls: 'Tap or drag',
     about: 'Take wooden pieces off the pile and rebuild the picture in the order the ropes open it. Pieces you can’t place yet wait in the dock, so plan ahead.' },

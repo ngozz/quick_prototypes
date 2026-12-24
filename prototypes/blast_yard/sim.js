@@ -12,20 +12,30 @@
     speed: 3.5,               // hero, units per second
     startRate: 26, stopRate: 38,   // how fast the hero reaches full speed or stops. Higher is snappier
     heroR: 0.3,
-    fuse: 2.1,
-    blast: 1.9,               // radius of the sphere
-    pushReach: 2.4,           // crates out to blast * this get shoved
-    mobReach: 1.6,            // the same for ninjas
+    fuse: 2,
+    blast: 1,                 // radius of the sphere
+    blastY: 0.5,              // how high its centre is. Half a crate up, so it also reaches a ninja standing on one crate
+    caught: 0.05,             // anything with at least this share of its body inside the sphere is hit
+    pushReach: 3,             // crates whose middle is this near get shoved
+    mobReach: 2,              // the same for ninjas
     push: 6, sideways: 1.7, tumble: 7.5,   // how hard, how much of it sideways, how much spin
     fallKill: 1.6,            // a ninja that drops this far is out. Two crates are 1.96
     fallStun: 0.6,
     ninjaSpeed: 1.5, wanderSpeed: 0.95,
-    notice: 0.95,             // seconds before the bang that ninjas start running
+    notice: 0.5,              // seconds before the bang that ninjas start running
     walkerFuse: 0.45,
   };
   const CRATE = 1, HERO = 2, MOB = 4, SOLID = 8;
   const crateMat = new Material('crate'), mobMat = new Material('mob');
   const tmp = new Vec3(), tmp2 = new Vec3();
+
+  // Points spread evenly through a crate and through a character, used to measure how much of it a blast covers
+  const boxPoints = [], bodyPoints = [];
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) for (let k = 0; k < 6; k++) boxPoints.push([i, j, k].map(n => ((n + 0.5) / 6 * 2 - 1) * T.crate));
+  for (let j = 0; j < 10; j++) for (let i = 0; i < 20; i++) {          // a cylinder, 0.27 wide and 1 tall, standing on y = 0
+    const r = 0.27 * Math.sqrt((i + 0.5) / 20), a = i * 2.39996;
+    bodyPoints.push([Math.cos(a) * r, (j + 0.5) / 10, Math.sin(a) * r]);
+  }
 
   function layout(level) {    // level description -> list of crates {x, y, z, rot}
     const out = [], s = T.crate * 2;
@@ -225,8 +235,8 @@
 
       // Corner help: walking into the edge of something slides you round it instead of stopping you
       if (h.moving) {
-        const ux = ix / len, uz = iz / len, gone = (h.x - x0) * ux + (h.z - z0) * uz;
-        if (gone < T.speed * dt * 0.45) {
+        const ux = ix / len, uz = iz / len, gone = (h.x - x0) * ux + (h.z - z0) * uz, want = (h.vx * ux + h.vz * uz) * dt;
+        if (want > T.speed * dt * 0.5 && gone < want * 0.45) {     // really blocked, not just speeding up
           search: for (const off of [0.12, 0.24, 0.36, 0.48]) for (const s of [1, -1]) {
             const sx = -uz * s, sz = ux * s;
             if (this.free(h.x + sx * off + ux * 0.22, h.z + sz * off + uz * 0.22, T.heroR - 0.02, true)) {
@@ -249,7 +259,7 @@
       if (this.bombs.some(b => Math.hypot(b.x - h.x, b.z - h.z) < 0.5)) return false;
       const body = new Body({ mass: 0, shape: new Sphere(0.3), position: new Vec3(h.x, 0.3, h.z), collisionFilterGroup: SOLID, material: crateMat });
       this.world.addBody(body);
-      const b = { x: h.x, y: 0.35, z: h.z, fuse: T.fuse, walkOff: true, body, id: this.used };
+      const b = { x: h.x, y: T.blastY, z: h.z, fuse: T.fuse, walkOff: true, body, id: this.used };
       this.bombs.push(b); this.bombsLeft--; this.used++;
       this.emit('place', { bomb: b });
       return true;
@@ -270,15 +280,30 @@
       return false;
     }
 
-    reaches(p, q, R = T.blast) { return Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) <= R && !this.shielded(p, q.x, q.y, q.z); }
+    reaches(p, q, R) { return Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) <= R && !this.shielded(p, q.x, q.y, q.z); }
+
+    // Is enough of this inside the blast? Parts hidden behind a stone do not count
+    covered(p, at, points, quat) {
+      const R = T.blast, need = points.length * T.caught; let n = 0;
+      for (const [x, y, z] of points) {
+        tmp.set(x, y, z); if (quat) quat.vmult(tmp, tmp);
+        const X = at.x + tmp.x, Y = at.y + tmp.y, Z = at.z + tmp.z;
+        if ((X - p.x) ** 2 + (Y - p.y) ** 2 + (Z - p.z) ** 2 <= R * R && !this.shielded(p, X, Y, Z) && ++n >= need) return true;
+      }
+      return false;
+    }
+    near(p, q, r) { return Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < T.blast + r; }
+    hitsCrate(p, c) { const q = c.body.position; return this.near(p, q, 0.86) && this.covered(p, q, boxPoints, c.body.quaternion); }
+    hitsMob(p, m) { const q = m.body.position; return this.near(p, q, 1) && this.covered(p, { x: q.x, y: q.y - m.r, z: q.z }, bodyPoints); }
+    hitsHero(p) { return this.covered(p, { x: this.hero.x, y: 0, z: this.hero.z }, bodyPoints); }
 
     explode(p) {
       this.quiet = 0; this.lastBlast = this.time;
       this.emit('blast', { x: p.x, y: p.y, z: p.z });
-      const R = T.blast, far = R * T.pushReach, farMob = R * T.mobReach;
+      const R = T.blast, far = T.pushReach, farMob = T.mobReach;
       const shove = (body, k, far) => {
         const b = body.position; let dx = b.x - p.x, dy = b.y - p.y + 0.5, dz = b.z - p.z;
-        const d = Math.hypot(dx, dy, dz), a = T.push * k * Math.max(0, 1 - (d - R) / (far - R)) / d;
+        const d = Math.hypot(dx, dy, dz), a = T.push * k * Math.min(1, Math.max(0, 1 - (d - R) / (far - R))) / d;
         body.wakeUp(); body.velocity.x += dx * a * T.sideways; body.velocity.y += dy * a * 0.6; body.velocity.z += dz * a * T.sideways;
         if (!body.fixedRotation) {               // tip it away from the blast so stacks topple instead of dropping straight down
           const f = T.tumble * a * d / T.push / (Math.hypot(dx, dz) || 1), w = body.angularVelocity;
@@ -287,18 +312,18 @@
       };
       this.crates = this.crates.filter(c => {
         const q = c.body.position;
-        if (this.reaches(p, q)) { this.world.removeBody(c.body); this.emit('break', { x: q.x, y: q.y, z: q.z, bx: p.x, by: p.y, bz: p.z }); return false; }
+        if (this.hitsCrate(p, c)) { this.world.removeBody(c.body); this.emit('break', { x: q.x, y: q.y, z: q.z, bx: p.x, by: p.y, bz: p.z }); return false; }
         c.body.wakeUp();
         if (this.reaches(p, q, far)) shove(c.body, 1, far);
         return true;
       });
       for (const m of this.mobs) if (m.alive) {
-        if (this.reaches(p, m.body.position, R + 0.1)) this.hurt(m, p, 'blast');
+        if (this.hitsMob(p, m)) this.hurt(m, p, 'blast');
         else if (this.reaches(p, m.body.position, farMob)) shove(m.body, 0.9, farMob);
       }
-      for (const b of this.bombs) if (b.fuse > 0.14 && this.reaches(p, b)) b.fuse = 0.14;
+      for (const b of this.bombs) if (b.fuse > 0.14 && this.reaches(p, b, R + 0.22)) b.fuse = 0.14;
       const h = this.hero;
-      if (h.alive && this.state === 'play' && this.reaches(p, { x: h.x, y: 0.4, z: h.z }, R - 0.12)) {
+      if (h.alive && this.state === 'play' && this.hitsHero(p)) {
         h.alive = false; this.state = 'lost'; this.why = 'blast';
         this.emit('herodown', { dx: h.x - p.x, dz: h.z - p.z });
         this.emit('lost', { why: 'blast' });
@@ -324,7 +349,7 @@
       if (m.calm > 0.4) m.top = p.y;
       m.grounded = p.y < m.r + 0.12;
 
-      if (m.lit >= 0) { m.lit -= dt; if (m.lit < 0) { m.alive = false; this.world.removeBody(b); this.emit('walkerblast', { mob: m }); this.explode({ x: p.x, y: Math.max(0.35, p.y), z: p.z }); return; } }
+      if (m.lit >= 0) { m.lit -= dt; if (m.lit < 0) { m.alive = false; this.world.removeBody(b); this.emit('walkerblast', { mob: m }); this.explode({ x: p.x, y: Math.max(T.blastY, p.y), z: p.z }); return; } }
 
       // who is about to go off near me?
       let threat = null, near = T.blast + 1.1;

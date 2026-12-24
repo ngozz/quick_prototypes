@@ -52,7 +52,7 @@
     }
     const slack = Math.max(0, room - (hi - lo)), wantTop = 1 - top - slack * .22;
     cam.setViewOffset(W, H, 0, (wantTop - hi) * H / 2, W, H); cam.updateProjectionMatrix();
-    camAt.copy(cam.position); placeStick();
+    camAt.copy(cam.position);
     if (sim) draw(0, 1);                          // resizing clears the picture, so draw again before it shows
   }
 
@@ -121,11 +121,11 @@
     effect(r, .4, (o, k) => { o.scale.setScalar(T.blast * lerp(.6, 1.6, Math.sqrt(k))); o.material.opacity = .9 * (1 - k); });
     for (let i = 0; i < 20; i++) {
       const a = rand(0, 6.28), u = rand(.1, 1), c = Math.sqrt(1 - u * u) * T.blast * .75;
-      puffs.add({ x: e.x + Math.cos(a) * c, y: e.y + u * T.blast * .6, z: e.z + Math.sin(a) * c, vx: Math.cos(a) * 1.6, vy: rand(.6, 2), vz: Math.sin(a) * 1.6, drag: 2.5, size: rand(.16, .38), life: rand(.55, 1.05), age: -rand(.08, .22), grow: true, from: i % 3 ? '#ffb348' : '#fff0b8', to: '#5c5870' });
+      puffs.add({ x: e.x + Math.cos(a) * c, y: e.y + u * T.blast * .6, z: e.z + Math.sin(a) * c, vx: Math.cos(a) * 1.6, vy: rand(.6, 2), vz: Math.sin(a) * 1.6, drag: 2.5, size: rand(.12, .27), life: rand(.5, .95), age: -rand(.08, .22), grow: true, from: i % 3 ? '#ffb348' : '#fff0b8', to: '#5c5870' });
     }
     for (let i = 0; i < 18; i++) { const a = rand(0, 6.28), s = rand(4, 9); bits.add({ x: e.x, y: e.y, z: e.z, vx: Math.cos(a) * s, vy: rand(2, 8), vz: Math.sin(a) * s, g: 16, size: rand(.03, .07), life: rand(.35, .8), from: '#fff3b0', to: '#ff6a1a' }); }
     flash.position.set(e.x, e.y + 1.2, e.z); flash.intensity = 60; shake = Math.min(.5, shake + .3);
-    if (e.y < 1) floor.scorch(e.x, e.z, 1.15);
+    if (e.y < 1) floor.scorch(e.x, e.z, T.blast * .75);
   }
   function smash(e) {
     const d = Math.hypot(e.x - e.bx, e.y - e.by, e.z - e.bz) || 1;
@@ -161,32 +161,37 @@
   };
   const buzz = ms => { if (save.sound && ac && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) { /* not allowed yet */ } };
 
-  // ---- controls ----
-  const stickEl = $('stick'), knob = $('knob'), REACH = 46;
-  const stick = { id: null, x: 0, y: 0, dx: 0, dy: 0 }, keys = new Set(); let rest = { x: 0, y: 0 };
-  const inStick = (x, y) => x < stage.clientWidth * .5 && y > rest.y - 112;       // touches here steer, all others drop a bomb
-  function placeStick() {
-    const W = stage.clientWidth, H = stage.clientHeight; rest = { x: Math.max(86, W * .23), y: H - Math.max(96, H * .115) };
-    if (stick.id === null) { stick.x = rest.x; stick.y = rest.y; drawStick(); }
-    $('hintMove').style.cssText = `left:${rest.x}px;top:${rest.y - 100}px`; $('hintBomb').style.cssText = `left:${W * .74}px;top:${rest.y - 30}px`;
-  }
+  // ---- controls: one thumb, anywhere. Drag to walk, quick tap to drop a bomb ----
+  const stickEl = $('stick'), knob = $('knob');
+  const REACH = 46, SLOP = 10, TAP_MS = 250;      // joystick size, how far a finger may wobble and how long it may stay down and still be a tap
+  const stick = { id: null, x: 0, y: 0, dx: 0, dy: 0 }, touches = new Map(), keys = new Set();
   function drawStick() { stickEl.style.left = stick.x + 'px'; stickEl.style.top = stick.y + 'px'; knob.style.transform = `translate(${stick.dx}px, ${stick.dy}px)`; stickEl.classList.toggle('on', stick.id !== null); }
   function steer(x, y) {
     let dx = x - stick.x, dy = y - stick.y; const d = Math.hypot(dx, dy);
     if (d > REACH) { const k = (d - REACH) / d; stick.x += dx * k; stick.y += dy * k; dx = x - stick.x; dy = y - stick.y; }   // the base follows the thumb, so turning back is instant
     stick.dx = dx; stick.dy = dy; drawStick();
   }
-  const letGo = () => { stick.id = null; stick.dx = stick.dy = 0; stick.x = rest.x; stick.y = rest.y; drawStick(); };
+  const letGo = () => { stick.id = null; stick.dx = stick.dy = 0; touches.clear(); drawStick(); };
   const at = e => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   cv.addEventListener('pointerdown', e => {
     if (e.button) return; e.preventDefault(); wake(); const [x, y] = at(e);
-    if (inStick(x, y)) {
-      if (stick.id !== null) return;
-      stick.id = e.pointerId; stick.x = clamp(x, 40, stage.clientWidth); stick.y = Math.min(y, stage.clientHeight - 40); steer(x, y); try { cv.setPointerCapture(e.pointerId); } catch (err) { /* pointer already gone */ }
-    } else drop();
+    touches.set(e.pointerId, { x, y, t: e.timeStamp, dragged: false });
+    try { cv.setPointerCapture(e.pointerId); } catch (err) { /* pointer already gone */ }
   });
-  addEventListener('pointermove', e => { if (e.pointerId === stick.id) steer(...at(e)); });
-  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { if (e.pointerId === stick.id) letGo(); });
+  addEventListener('pointermove', e => {
+    const p = touches.get(e.pointerId); if (!p) return; const [x, y] = at(e);
+    if (!p.dragged && Math.hypot(x - p.x, y - p.y) > SLOP) {
+      p.dragged = true;
+      if (stick.id === null) { stick.id = e.pointerId; stick.x = p.x; stick.y = p.y; }      // the joystick appears where the finger landed
+    }
+    if (e.pointerId === stick.id) steer(x, y);
+  });
+  addEventListener('pointerup', e => {
+    const p = touches.get(e.pointerId); if (!p) return; touches.delete(e.pointerId); wake();
+    if (e.pointerId === stick.id) { stick.id = null; stick.dx = stick.dy = 0; drawStick(); }
+    else if (!p.dragged && e.timeStamp - p.t <= TAP_MS) drop();
+  });
+  addEventListener('pointercancel', e => { touches.delete(e.pointerId); if (e.pointerId === stick.id) { stick.id = null; stick.dx = stick.dy = 0; drawStick(); } });
   stage.addEventListener('contextmenu', e => e.preventDefault());
   stage.addEventListener('touchmove', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   const moves = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
@@ -199,7 +204,7 @@
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => { keys.clear(); letGo(); });
   function input() {
-    if (stick.id !== null) { const d = Math.hypot(stick.dx, stick.dy); return d < 7 ? [0, 0] : [stick.dx, stick.dy]; }
+    if (stick.id !== null) { const d = Math.hypot(stick.dx, stick.dy); return d < 6 ? [0, 0] : [stick.dx, stick.dy]; }
     let x = 0, z = 0; for (const k of keys) { x += moves[k][0]; z += moves[k][1]; } return [x, z];
   }
   function drop() {
@@ -242,7 +247,7 @@
     if (e.t === 'place') {
       const b = M.bomb(); b.born = 0; b.position.set(e.bomb.x, 0, e.bomb.z); dyn.add(b); bombM.set(e.bomb, b);
       const R = T.blast; b.ring = flat(ringGeo, '#fff', .9); b.disc = flat(discGeo, '#ff9a1f', .16); b.dome = new THREE.Mesh(sphereGeo, domeMat.clone());
-      b.ring.position.y = .03; b.disc.position.y = .02; b.dome.position.y = .35; b.dome.scale.setScalar(R); b.dome.renderOrder = 4; b.add(b.ring, b.disc, b.dome);
+      b.ring.position.y = .03; b.disc.position.y = .02; b.dome.position.y = T.blastY; b.dome.scale.setScalar(R); b.dome.renderOrder = 4; b.add(b.ring, b.disc, b.dome);
       heroM.squash = 1; sfx.place(); hud(); replay($('bombs'), 'pop');
     } else if (e.t === 'blast') { blast(e); sfx.blast(); buzz(35); }
     else if (e.t === 'break') { smash(e); if (Math.random() < .5) sfx.crack(); }
@@ -294,11 +299,11 @@
     const glow = .5 + .5 * Math.sin(time * 11); let i = 0;
     for (const c of sim.crates) {
       const b = c.body, p = b.position, q = b.previousPosition; let hot = 0;
-      for (const k of live) if (sim.reaches(k, p)) hot = 1;
+      for (const k of live) if (!hot && sim.hitsCrate(k, c)) hot = 1;
       c.hot = lerp(c.hot || 0, hot, 1 - Math.exp(-dt * 14));
       P.set(lerp(q.x, p.x, a), lerp(q.y, p.y, a), lerp(q.z, p.z, a)); Q.copy(b.previousQuaternion).slerp(Q2.copy(b.quaternion), a);
-      crates.setMatrixAt(i, X.compose(P, Q, S)); const tone = .94 + (c.id * 7 % 5) * .03, h = c.hot * (.35 + .65 * glow);
-      crates.setColorAt(i++, tmpC.setRGB(tone + h * .9, tone + h * .55, tone + h * .3));
+      crates.setMatrixAt(i, X.compose(P, Q, S)); const tone = .94 + (c.id * 7 % 5) * .03, h = c.hot * (.5 + .5 * glow);
+      crates.setColorAt(i++, tmpC.setRGB(tone + h * 1.3, tone + h * .85, tone + h * .5));
     }
     crates.count = i; crates.instanceMatrix.needsUpdate = true; crates.instanceColor.needsUpdate = true;
 
