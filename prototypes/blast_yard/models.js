@@ -231,7 +231,143 @@ window.Models = (function () {
   const textTex = (t, colour) => canvas(128, 128, g => { g.font = '900 104px Arial Rounded MT Bold, Arial Black, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 18; g.strokeStyle = '#fff'; g.strokeText(t, 64, 70); g.fillStyle = colour; g.fillText(t, 64, 70); });
   const alarmTex = textTex('!', '#ee2f3a'), dizzyTex = textTex('?', '#7a63d8');
 
-  // ---- arena ----
+  // ---- houses. Every panel is modelled on its own, then a house is joined into one mesh that panels can be taken out of ----
+  const SAND = { wall: '#f8e2b2', wall2: '#ecd09a', plinth: '#d3b47c', roof: '#f7e8c4', lip: '#e6cb94', wood: '#cf7a2c', wood2: '#a9591d', dark: '#5b3418', door: '#b5662a', cloth: '#f59a1c', flag: '#d8262c', stripe: '#e022c0', white: '#ffffff' };
+  const archShape = (w, h) => { const q = new THREE.Shape(); q.moveTo(-w / 2, 0); q.lineTo(w / 2, 0); q.lineTo(w / 2, h - w / 2); q.absarc(0, h - w / 2, w / 2, 0, Math.PI, false); q.lineTo(-w / 2, 0); return new THREE.ExtrudeGeometry(q, { depth: .05, bevelEnabled: false, curveSegments: 8 }); };
+  const box = (w, h, d, r = .015) => roundBox(w, h, d, Math.min(r, w / 2.2, h / 2.2, d / 2.2), 1);
+  function panelGeo(p, C = SAND) {
+    const list = [];
+    if (p.kind === 'wall') {                     // drawn facing +z, x along the wall, then turned to its side
+      const len = p.side[1] === 'z' ? p.size[0] : p.size[2], H = p.size[1], t = Math.min(p.size[0], p.size[2]), f = t / 2, b = -H / 2;
+      const n = p.name.charCodeAt(p.name.length - 1) + p.name.charCodeAt(1);
+      list.push([box(len, H, t, .012), n % 2 ? C.wall : '#f5dcaa']);
+      if (p.ground) list.push([box(len, .12, t + .05), C.plinth, [0, b + .06, 0]]);
+      if (!p.parts.length) list.push([box(.17, .07, .03), C.wall2, [-.14, .18, f]], [box(.13, .07, .03), C.wall2, [.04, .1, f]], [box(.15, .07, .03), C.wall2, [.16, -.22, f]]);
+      for (const k of p.parts) {
+        if (k === 'window') list.push([box(.36, .42, .06), C.wood2, [0, .1, f]], [box(.25, .31, .06), C.dark, [0, .1, f + .015]], [box(.42, .06, .1), C.lip, [0, -.13, f + .02]]);
+        if (k === 'arch') list.push([archShape(.36, .56), C.wood2, [0, b + .3, f - .015]], [archShape(.25, .47), C.dark, [0, b + .34, f]]);
+        if (k === 'door') list.push([box(.46, .8, .06), C.wood2, [0, b + .4, f]], [box(.36, .72, .06), C.door, [0, b + .37, f + .02]], [box(.02, .68, .065), C.wood2, [0, b + .37, f + .022]], [box(.05, .05, .05), '#ffd77a', [.11, b + .38, f + .05]]);
+        if (k === 'archdoor') list.push([archShape(.5, .84), C.wood2, [0, b, f - .015]], [archShape(.39, .76), C.door, [0, b, f + .005]], [box(.02, .6, .03), C.wood2, [0, b + .33, f + .05]]);
+        if (k === 'flag') list.push([box(.34, .55, .025), C.flag, [.02, H / 2 - .16, f + .03]], [box(.42, .05, .05), C.wood, [.02, H / 2 + .11, f + .03]]);
+        if (k === 'ladder') { const L = H + .5, a = -.2, at = y => [0, b + L / 2 * Math.cos(a) + y * Math.cos(a), f + .2 + y * Math.sin(a)];
+          for (const x of [-.16, .16]) { const q = at(0); list.push([box(.06, L, .06), C.wood, [x, q[1], q[2]], [a, 0, 0]]); }
+          for (let i = 0; i < 6; i++) list.push([box(.34, .05, .05), C.wood2, at(-L / 2 + .16 + i * .24), [a, 0, 0]]); }
+        if (k === 'stairs') for (let i = 0; i < 7; i++) { const h = (i + 1) / 7 * H; list.push([box(.2, h, .3), i % 2 ? C.lip : C.roof, [.66 - i * .2, b + h / 2, f + .15]]); }
+      }
+      const g = join(...list); g.rotateY({ '+z': 0, '-z': Math.PI, '+x': Math.PI / 2, '-x': -Math.PI / 2 }[p.side]); return g;
+    }
+    const u = p.size[0], T = p.size[1];
+    list.push([box(u, T, u, .012), C.roof]);
+    if (p.covered) return join(...list);
+    for (const [ex, ez] of p.edges) {
+      const L = ex ? [.09, .12, u + .04] : [u + .04, .12, .09], c = u / 2 - .02; list.push([box(...L), C.lip, [ex * c, T / 2 + .04, ez * c]]);
+      if (p.parts.includes('fence')) {
+        list.push([box(...(ex ? [.07, .07, u + .06] : [u + .06, .07, .07])), C.wood, [ex * c, T / 2 + .3, ez * c]]);
+        for (const e of [-1, 1]) list.push([box(.09, .36, .09), C.wood2, ex ? [ex * c, T / 2 + .18, e * c] : [e * c, T / 2 + .18, ez * c]]);
+      }
+    }
+    if (p.parts.includes('awning')) { for (const x of [-.32, .32]) list.push([box(.07, x < 0 ? .72 : .86, .07), C.wood2, [x, T / 2 + (x < 0 ? .36 : .43), .3]]); list.push([box(.92, .06, .9), C.cloth, [0, T / 2 + .82, -.02], [0, 0, .16]]); }
+    if (p.parts.includes('stripes')) for (let i = 0; i < 5; i++) list.push([box(.225, .05, .8), i % 2 ? C.white : C.stripe, [-.12 + i * .22, T / 2 + .27, .14], [.3, 0, 0]]);
+    if (p.parts.includes('post')) list.push([box(.09, .6, .09), C.wood2, [-.24, T / 2 + .3, .22]]);
+    return join(...list);
+  }
+  const houseMat = mat({ roughness: .85, envMapIntensity: .6 }), glowNow = { value: 0 };
+  houseMat.onBeforeCompile = q => {             // panels a bomb is about to hit glow
+    q.uniforms.glowNow = glowNow;
+    q.vertexShader = 'attribute float hot; varying float vHot;\n' + q.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHot = hot;');
+    q.fragmentShader = 'uniform float glowNow; varying float vHot;\n' + q.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(.95,.42,.08) * vHot * glowNow;');
+  };
+  const built = {};                             // each type is modelled once, later copies reuse it
+  function house(h) {
+    const B = built[h.type] || (built[h.type] = (() => {
+      const pos = [], nor = [], col = [], uv = [], range = {}, geo = {}; let n = 0;
+      for (const p of h.panels) {
+        const g = geo[p.name] = panelGeo(p), c = g.attributes.position.count; range[p.name] = [n, c]; n += c;
+        const a = g.attributes.position.array; for (let i = 0; i < a.length; i += 3) pos.push(a[i] + p.l[0], a[i + 1] + p.l[1], a[i + 2] + p.l[2]);
+        for (const v of g.attributes.normal.array) nor.push(v); for (const v of g.attributes.color.array) col.push(v); for (const v of g.attributes.uv.array) uv.push(v);
+      }
+      return { pos: new Float32Array(pos), nor: new THREE.Float32BufferAttribute(nor, 3), col: new THREE.Float32BufferAttribute(col, 3), uv: new THREE.Float32BufferAttribute(uv, 2), range, geo, n };
+    })());
+    for (const p of h.panels) p.geo = B.geo[p.name];
+    const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(B.pos.slice(), 3)); G.setAttribute('normal', B.nor); G.setAttribute('color', B.col); G.setAttribute('uv', B.uv); G.setAttribute('hot', new THREE.BufferAttribute(new Float32Array(B.n), 1));
+    const m = new THREE.Mesh(G, houseMat); m.castShadow = m.receiveShadow = true; m.position.set(h.x, 0, h.z); m.rotation.y = h.a; m.frustumCulled = false;
+    m.take = p => { const [a, c] = B.range[p.name]; G.attributes.position.array.fill(0, a * 3, (a + c) * 3); G.attributes.position.needsUpdate = true; };
+    m.heat = (p, v) => { if ((p.hot || 0) === v) return; p.hot = v; const [a, c] = B.range[p.name]; G.attributes.hot.array.fill(v, a, a + c); G.attributes.hot.needsUpdate = true; };
+    return m;
+  }
+  const loosePanel = p => { const m = new THREE.Mesh(p.geo, houseMat); m.castShadow = m.receiveShadow = true; return m; };
+
+  // A square cut into six by random lines, two ways. Wall and roof panels break along these
+  function shards() {
+    const cut = (poly, px, py, a) => { const nx = Math.cos(a), ny = Math.sin(a), L = [], R = []; poly.forEach((p, i) => { const q = poly[(i + 1) % poly.length], d = (p[0] - px) * nx + (p[1] - py) * ny, e = (q[0] - px) * nx + (q[1] - py) * ny; if (d >= 0) L.push(p); if (d <= 0) R.push(p); if (d * e < 0) { const k = d / (d - e), m = [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; L.push(m); R.push(m); } }); return [L, R]; };
+    const area = p => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
+    return [[[.08, -.05, .5], [-.05, .1, 1.75], [.1, .12, 2.75]], [[-.1, .06, .15], [.12, -.08, 1.3], [-.02, -.02, 2.35]]].map(lines => {
+      let ps = [[[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]]]; for (const [x, y, a] of lines) ps = ps.flatMap(p => cut(p, x, y, a).filter(q => q.length > 2 && area(q) > .004));
+      return ps.sort((a, b) => area(b) - area(a)).slice(0, 6).map(p => {
+        const cx = p.reduce((s, q) => s + q[0], 0) / p.length, cy = p.reduce((s, q) => s + q[1], 0) / p.length;
+        const g = new THREE.ExtrudeGeometry(new THREE.Shape(p.map(q => new THREE.Vector2(q[0] - cx, q[1] - cy))), { depth: 1, bevelEnabled: false }); g.translate(0, 0, -.5); g.rotateX(-Math.PI / 2);
+        const c = [], no = g.attributes.normal; for (let i = 0; i < no.count; i++) { const v = Math.abs(no.getY(i)) > .5 ? 1 : .78; c.push(v, v * .96, v * .88); } g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+        return { geo: g, x: cx, z: -cy };
+      });
+    });
+  }
+
+  function cactus() {
+    const G = '#3aa52f', D = '#2f8a28', arm = (x, y, h) => [[cyl(.085, .085, .2, 10), D, [x * .16, y, 0], [0, 0, Math.PI / 2]], [ball(10, 8), G, [x * .27, y, 0], [0, 0, 0], .1], [cyl(.095, .095, h, 10), G, [x * .27, y + h / 2, 0]], [ball(10, 8), G, [x * .27, y + h, 0], [0, 0, 0], .095]];
+    return join([cyl(.13, .14, .62, 12), G, [0, .31, 0]], [ball(12, 8), G, [0, .62, 0], [0, 0, 0], [.13, .12, .13]], ...arm(-1, .3, .2), ...arm(1, .24, .26), ...[0, 1, 2, 3].map(i => [box(.02, .6, .02), D, [Math.cos(i * 1.57 + .5) * .13, .32, Math.sin(i * 1.57 + .5) * .13]]));
+  }
+  const pebble = () => { const g = new THREE.IcosahedronGeometry(1, 1).toNonIndexed(), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, Math.max(-.2, p.getY(i))); g.computeVertexNormals(); return join([g, '#d9a883', [0, .02, 0], [0, 0, 0], [.27, .13, .2]]); };
+
+  // ---- floating island ----
+  function island({ a, b }) {
+    const A = a + .3, B = b + .3, PX = 60, N = 26, W = 2 * A * PX, HH = 2 * B * PX, c = document.createElement('canvas'); c.width = W; c.height = HH; const g = c.getContext('2d');
+    const rim = Array.from({ length: N }, (_, i) => { const t = i / N * Math.PI * 2, k = 1 + .012 * Math.sin(i * 5.3); return [Math.cos(t) * A * k, Math.sin(t) * B * k]; });
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const top = new THREE.ShapeGeometry(new THREE.Shape(rim.map(([x, y]) => new THREE.Vector2(x, y)))), p = top.attributes.position, uv = top.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / (2 * A) + .5, p.getY(i) / (2 * B) + .5); top.rotateX(-Math.PI / 2);
+    const root = new THREE.Group(), floor = new THREE.Mesh(top, new THREE.MeshStandardMaterial({ map: tex, roughness: .95, envMapIntensity: .3 })); floor.receiveShadow = true; root.add(floor);
+    const pos = [], col = [], K = new THREE.Color(), quad = (i, y0, k0, y1, k1, colour) => { const p = rim[i], q = rim[(i + 1) % N], v = [[p, y0, k0], [q, y0, k0], [q, y1, k1], [p, y0, k0], [q, y1, k1], [p, y1, k1]]; K.set(colour); for (const [[x, z], y, k] of v) { pos.push(x * k, y, -z * k); col.push(K.r, K.g, K.b); } };
+    for (let i = 0; i < N; i++) { quad(i, 0, 1, -.34, 1.012, '#eebf55'); quad(i, -.34, 1.012, -.5, .985, '#c9973e'); quad(i, -.5, .985, -2.3, .965, ['#5a5777', '#504d6d', '#625f80'][i * 7 % 3]); quad(i, -2.3, .965, -4.6, .55, ['#3f3d59', '#47445f'][i % 2]); }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); sg.computeVertexNormals();
+    root.add(new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, side: THREE.DoubleSide })));
+    const X = x => (x + A) * PX, Z = z => (z + B) * PX;
+    { // the sand is painted once and copied back at every start
+      g.setLineDash([]); g.fillStyle = '#ffdf86'; g.fillRect(0, 0, W, HH);
+      for (let i = 0; i < 34; i++) { const x = Math.random() * W, y = Math.random() * HH, r = 30 + Math.random() * 90, q = g.createRadialGradient(x, y, 0, x, y, r), k = i % 2 ? '255,240,180' : '240,196,96'; q.addColorStop(0, `rgba(${k},.35)`); q.addColorStop(1, `rgba(${k},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); }
+      g.lineCap = 'round'; for (let i = 0; i < 16; i++) { const x = Math.random() * W, y = Math.random() * HH; g.strokeStyle = 'rgba(214,164,74,.35)'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 22, y - 9, x + 46, y); g.stroke(); }
+    }
+    const sand = document.createElement('canvas'); sand.width = W; sand.height = HH; sand.getContext('2d').drawImage(c, 0, 0);
+    root.clean = (routes = []) => {
+      g.setLineDash([]); g.drawImage(sand, 0, 0);
+      paintRoutes(g, routes, X, Z, PX / 72, 'rgba(196,140,50,.30)'); tex.needsUpdate = true;
+    };
+    root.scorch = (x, z, r) => { scorchAt(g, X(x), Z(z), r * PX, '92,52,24'); tex.needsUpdate = true; };
+    root.clean(); return root;
+  }
+  function sky() {                               // clouds and pale rock towers drifting below and behind the island
+    const root = new THREE.Group(), lump = (sx, sy, sz, seed) => { const g = new THREE.IcosahedronGeometry(1, 1).toNonIndexed(), p = g.attributes.position, h = v => { const q = Math.sin(v * 91.7 + seed) * 43758.5; return q - Math.floor(q); }; for (let i = 0; i < p.count; i++) { const k = .85 + .28 * h(Math.round(p.getX(i) * 40) + Math.round(p.getY(i) * 40) * 3.1 + Math.round(p.getZ(i) * 40) * 7.7); p.setXYZ(i, p.getX(i) * k * sx, p.getY(i) * k * sy, p.getZ(i) * k * sz); } g.computeVertexNormals(); return g; };
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, emissive: '#7ea6ee', emissiveIntensity: .28 });
+    const put = (g, x, y, z, v) => { const q = new THREE.Mesh(g, m); q.position.set(x, y, z); q.v = v; q.x0 = x; root.add(q); };
+    for (const [x, y, z, s, v] of [[-6.6, -4, -6, 1.15, .2], [6.9, -3.4, -5.2, 1, -.16], [5.4, -5, -9.5, .9, .14], [-7.2, -5, 5.6, 1.2, -.18], [7.4, -5.5, 6.6, 1.3, .15], [1.2, -6, 10.6, 1.3, -.12], [-3.8, -5, 10, .8, .16], [-1.5, -5, -11.5, 1.1, .12]]) put(join([lump(1.25 * s, .3 * s, .62 * s, x), '#ffffff'], [lump(.7 * s, .34 * s, .5 * s, z), '#f4f8ff', [-.35 * s, .14 * s, 0]]), x, y, z, v);
+    for (const [x, y, z, s] of [[-3.7, -3.2, -10.6, 1], [4.3, -3.4, -11.2, 1.05], [2.9, -5.5, -8.8, .6]]) put(join([lump(1.15 * s, 1.5 * s, 1 * s, 3), '#b9cdf6', [0, -.9 * s, 0]], [lump(.95 * s, 1.1 * s, .85 * s, 5), '#dde7fc', [.05, .5 * s, 0]], [lump(.62 * s, .65 * s, .6 * s, 9), '#ffffff', [-.05, 1.6 * s, 0]]), x, y, z, 0);
+    root.drift = t => { for (const q of root.children) if (q.v) q.position.x = q.x0 + Math.sin(t * .12 + q.x0) * 2 * q.v * 5 * .5; };
+    return root;
+  }
+  const gradient = (a, b) => canvas(8, 256, (g, w, h) => { const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, a); q.addColorStop(1, b); g.fillStyle = q; g.fillRect(0, 0, w, h); });
+
+  function paintRoutes(g, routes, X, Z, k, shade) {
+    for (const { route, loop } of routes) {      // the paths of the walking bombs
+      g.beginPath(); route.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](X(x), Z(z))); if (loop) g.closePath();
+      g.lineCap = g.lineJoin = 'round'; g.setLineDash([]); g.strokeStyle = shade; g.lineWidth = 26 * k; g.stroke();
+      g.strokeStyle = 'rgba(255,250,224,.95)'; g.lineWidth = 8 * k; g.setLineDash([1, 19 * k]); g.stroke(); g.setLineDash([]);
+    }
+  }
+  function scorchAt(g, X, Y, q, rgb) {
+    const s = g.createRadialGradient(X, Y, 0, X, Y, q); s.addColorStop(0, `rgba(${rgb},.6)`); s.addColorStop(.55, `rgba(${rgb},.32)`); s.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = s; g.beginPath(); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, k = q * (i % 2 ? 1 : .72 + Math.random() * .2); g.lineTo(X + Math.cos(a) * k, Y + Math.sin(a) * k); } g.fill();
+  }
+
+  // ---- metal yard ----
   const FW = 9, FD = 11, PX = 72;
   function floor() {
     const c = document.createElement('canvas'); c.width = FW * PX; c.height = FD * PX; const g = c.getContext('2d');
@@ -244,17 +380,11 @@ window.Models = (function () {
         s.addColorStop(0, a ? '#83c638' : '#62ab2a'); s.addColorStop(1, a ? '#78bb31' : '#579d25'); g.fillStyle = s; g.fillRect(x, y, PX, PX);
         g.fillStyle = 'rgba(255,255,200,.10)'; g.fillRect(x, y, PX, 2); g.fillRect(x, y, 2, PX);
       }
-      for (const { route, loop } of routes) {         // the paths of the walking bombs
-        g.beginPath(); route.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo']((x + FW / 2) * PX, (z + FD / 2) * PX)); if (loop) g.closePath();
-        g.lineCap = g.lineJoin = 'round'; g.setLineDash([]); g.strokeStyle = 'rgba(40,70,15,.28)'; g.lineWidth = 26; g.stroke();
-        g.strokeStyle = 'rgba(255,244,196,.85)'; g.lineWidth = 7; g.setLineDash([1, 19]); g.stroke(); g.setLineDash([]);
-      }
+      paintRoutes(g, routes, x => (x + FW / 2) * PX, z => (z + FD / 2) * PX, 1, 'rgba(40,70,15,.28)');
       tex.needsUpdate = true;
     };
     m.scorch = (x, z, r) => {
-      const X = (x + FW / 2) * PX, Y = (z + FD / 2) * PX, q = r * PX, s = g.createRadialGradient(X, Y, 0, X, Y, q);
-      s.addColorStop(0, 'rgba(38,28,20,.62)'); s.addColorStop(.55, 'rgba(48,38,20,.34)'); s.addColorStop(1, 'rgba(60,60,20,0)');
-      g.fillStyle = s; g.beginPath(); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, k = q * (i % 2 ? 1 : .72 + Math.random() * .2); g.lineTo(X + Math.cos(a) * k, Y + Math.sin(a) * k); } g.fill();
+      scorchAt(g, (x + FW / 2) * PX, (z + FD / 2) * PX, r * PX, '42,32,20');
       tex.needsUpdate = true;
     };
     m.clean(); return m;
@@ -309,5 +439,5 @@ window.Models = (function () {
     root.add(A, B, C); return root;
   }
 
-  return { mat, roundBox, join, crates, wreck, stones, rubble, tnt, EDGE, hero, ninja, walker, bomb, floor, yard, sprite, alarmTex, dizzyTex, starTex };
+  return { mat, roundBox, join, crates, wreck, stones, rubble, tnt, EDGE, hero, ninja, walker, bomb, floor, yard, SAND, house, loosePanel, glowNow, shards, cactus, pebble, island, sky, gradient, sprite, alarmTex, dizzyTex, starTex };
 })();

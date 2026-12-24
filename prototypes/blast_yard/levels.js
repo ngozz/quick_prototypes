@@ -9,6 +9,10 @@
      tall      { A: 'wwn' }  letters in the map that stand for a stack
      stacks    { x, z, kind, rot }   stacks that are not on the map's squares
      pyramids  { x, z, n, rot, ninja, core }   n x n at the bottom. core: what the hidden middle is made of
+     houses    { type, x, z, rot, ninja }   from houses.js. ninja: [x, z] where one stands on the top roof, in panels from its middle
+     island    { a, b }   an oval island, a wide and b deep from the middle. Ninjas and blocks can be blown off it
+     props     [kind, x, z, size]   cactus (solid, any blast removes it) or rock (flat, just for looks)
+     theme     'desert', or nothing for the metal yard
      walkers   { route: [[x, z], ...], loop, count }   bombs that walk a route, back and forth or in a loop.
                A blast lights them, they run on about 2.9 blocks, then go off.
                A new one starts after 5 seconds, unless once is set
@@ -97,12 +101,13 @@
         ...row(4.9, [-4, 4]), { x: 2.2, z: 1.4, kind: 'sw' }, { x: -3.6, z: -4.6, kind: 'sw' }, { x: 3.6, z: -4.6, kind: 'ws' }],
       walkers: [{ route: [[-2.6, 1.7], [0, 1.7], [0, -3]] }] },
 
-    // Blocks stand on the route. Clear them, then deliver
-    { name: 'Open the gate', tip: 'Blocks turn the walking bomb back. Clear its way.', bombs: 7, par: 4, start: [2.4, 4.4],
-      stacks: [...row(-4.7, [-1, 0, 1, 2, 3]), ...row(-3.7, [-1, 3]), ...row(-2.7, [-1, 3]), ...row(-1.7, [-1, 3]), ...row(-0.7, [-1, 0.17, 1.83, 3]),
-        { x: 0.2, z: -2.9, kind: 'n' }, { x: 1.8, z: -2.9, kind: 'n' }, { x: 1, z: -3.5, kind: 'n' }, { x: 3.7, z: 2.6, kind: 'wwsn' },
-        { x: -3.7, z: 1.6, kind: 'w' }, { x: -1.6, z: 0.7, kind: 'i' }, ...row(2.6, [-2.5]), ...row(3.6, [-2.5]), { x: -2.5, z: 4.6, kind: 'sw' }, { x: -2.6, z: -0.7, kind: 'ws' }, { x: -3.8, z: -4.6, kind: 'w' }],
-      walkers: [{ route: [[-3.7, 4.6], [-3.7, 0.7], [1, 0.7], [1, -2.6]] }] },
+    // An iron crate stands on the route. Clear it, then deliver. The two on the roofs: take the walls out from under them
+    { name: 'Open the gate', tip: 'Blocks turn the walking bomb back. Clear its way.', icon: 'i', bombs: 8, par: 5, start: [1.1, 4.1], island: { a: 5.5, b: 6 }, theme: 'desert',
+      houses: [{ type: 'villa', x: -2.95, z: -3.05, rot: 38, ninja: [0.4, 0.4] }, { type: 'tower', x: 3.1, z: 2, rot: -38, ninja: [-0.4, 0.4] }, { type: 'hut', x: -4.45, z: 0.8, rot: 32 }],
+      stacks: [...row(-3.8, [-0.95, 0.05, 1.05, 2.05, 3.05]), ...row(-2.8, [-0.95, 3.05]), ...row(-1.8, [-0.95, 3.05]), ...row(-0.8, [-0.95, 0.22, 1.88, 3.05]),
+        { x: 0.35, z: -2.55, kind: 'n' }, { x: 1.75, z: -2.55, kind: 'n' }, { x: -0.75, z: 1.05, kind: 'i' }, { x: -1.35, z: 2.45, kind: 's' }, { x: -1.35, z: 3.45, kind: 'sw' }, { x: 4.4, z: -1.1, kind: 'ws', rot: 10 }],
+      props: [['cactus', -4.75, -1.5], ['cactus', 0.5, 2.1], ['cactus', -0.2, 5.3], ['cactus', 3.1, 4.3], ['cactus', 4.35, -2.6], ['rock', -0.5, 3.1, 1], ['rock', 0.15, 2.8, 0.5], ['rock', 0.35, 4.9, 0.5], ['rock', -3.9, 2.4, 0.6], ['rock', 3.9, -0.1, 0.5]],
+      walkers: [{ route: [[-3.1, 3.9], [-2.3, 1.05], [1.05, 1.05], [1.05, -2.1]] }] },
 
     // One bomb sets off the whole ring, and the TNT carries it to the middle
     { name: 'Chain reaction', tip: 'Light one and get out of the way. There are no new ones.', bombs: 4, par: 2, start: [0, 4.6],

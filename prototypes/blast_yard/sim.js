@@ -20,6 +20,9 @@
     push: 6, sideways: 1.7, tumble: 7.5,   // how hard, how much of it sideways, how much spin
     fallKill: 1.6,            // a ninja that drops this far is out, and a crate loses 1 health. Two crates are 1.96
     fallStun: 0.6,
+    skid: 0.95,               // how a shoved ninja slows down on an island, per tick. Closer to 1 slides further
+    houseFall: 0.5,           // a ninja that stood on a house is out as soon as the floor gives way
+    slab: 0.14, wall: 0.13,   // thickness of house panels
     mobR: 0.28,               // ninjas and walking bombs, for bumping into
     tntFuse: 0.3,             // seconds between TNT being hit and going off
     walkSpeed: 1.3,           // walking bombs
@@ -34,9 +37,9 @@
     s: { name: 'stone', hp: 3, mass: 9 },    // also shields what is behind it, and does not get shoved
     t: { name: 'tnt', hp: 1, mass: 3 },      // goes off like a bomb when a blast hits it or it falls. Not shoved either, so trails stay in line
   };
-  const CRATE = 1, HERO = 2, MOB = 4, SOLID = 8, DOLL = 16;
-  const crateMat = new Material('crate'), mobMat = new Material('mob');
-  const tmp = new Vec3(), tmp2 = new Vec3();
+  const CRATE = 1, HERO = 2, MOB = 4, SOLID = 8, DOLL = 16, FLOOR = 32;
+  const crateMat = new Material('crate'), mobMat = new Material('mob'), slideMat = new Material('slide');
+  const tmp = new Vec3(), tmp2 = new Vec3(), CUBE = [T.crate, T.crate, T.crate];
 
   // Points spread evenly through a crate and through a character, used to measure how much of it a blast covers
   const boxPoints = [], bodyPoints = [];
@@ -67,6 +70,30 @@
     return { blocks: out, ninjas, start };
   }
 
+  // House description -> panels, in the house's own frame. Each knows what rests on it
+  function buildHouse(o) {
+    const K = HOUSES[o.type], T0 = T.slab, W = T.wall, out = [], top = K.tiers.length - 1; let y = 0, roof = null;
+    const add = (name, kind, side, x, cy, z, sx, sy, sz, more) => out.push({ name, kind, side, l: [x, cy, z], size: [sx, sy, sz], parts: K.parts[name] || [], ground: cy - sy / 2 < 0.05, above: [], ...more });
+    K.tiers.forEach((t, k) => {
+      const w = t.w * K.u, d = t.d * K.u, ox = (t.x || 0) * K.u, oz = (t.z || 0) * K.u, dd = (d - 2 * W) / t.d, cy = y + K.h / 2;
+      for (let i = 0; i < t.w; i++) { const x = (i + 0.5) * K.u - w / 2; add(`${k}+z${i}`, 'wall', '+z', ox + x, cy, oz + d / 2 - W / 2, K.u, K.h, W, { tier: k }); add(`${k}-z${i}`, 'wall', '-z', ox - x, cy, oz - d / 2 + W / 2, K.u, K.h, W, { tier: k }); }
+      for (let i = 0; i < t.d; i++) { const z = (i + 0.5) * dd - d / 2 + W; add(`${k}+x${i}`, 'wall', '+x', ox + w / 2 - W / 2, cy, oz - z, W, K.h, dd, { tier: k }); add(`${k}-x${i}`, 'wall', '-x', ox - w / 2 + W / 2, cy, oz + z, W, K.h, dd, { tier: k }); }
+      y += K.h; const n = K.tiers[k + 1];
+      for (let i = 0; i < t.w; i++) for (let j = 0; j < t.d; j++) {
+        const x = ox + (i + 0.5) * K.u - w / 2, z = oz + (j + 0.5) * K.u - d / 2;
+        const under = (a, b) => !!n && Math.abs(a - (n.x || 0) * K.u) < n.w * K.u / 2 && Math.abs(b - (n.z || 0) * K.u) < n.d * K.u / 2;
+        add(`${k}r${i}${j}`, 'roof', 'y', x, y + T0 / 2, z, K.u, T0, K.u, { tier: k, covered: under(x, z), edges: [[-1, 0, i === 0], [1, 0, i === t.w - 1], [0, -1, j === 0], [0, 1, j === t.d - 1]].filter(e => e[2]).map(e => [e[0], e[1]]) });
+      }
+      y += T0; if (k === top) roof = [ox, y, oz];
+    });
+    for (const a of out) for (const b of out) if (a !== b) {
+      const gap = i => Math.min(a.l[i] + a.size[i] / 2, b.l[i] + b.size[i] / 2) - Math.max(a.l[i] - a.size[i] / 2, b.l[i] - b.size[i] / 2);
+      const gx = gap(0), gz = gap(2);
+      if (gx > 0.03 && gz > 0.03 && Math.abs((a.l[1] - a.size[1] / 2) - (b.l[1] + b.size[1] / 2)) < 0.04) b.above.push(a);
+    }
+    return { panels: out, roof };
+  }
+
   class Sim {
     constructor(level, rng = Math.random) {
       this.level = level; this.rng = rng;
@@ -80,15 +107,19 @@
       w.defaultContactMaterial.friction = 0.5;
       w.addContactMaterial(new ContactMaterial(crateMat, crateMat, { friction: 0.42, restitution: 0.04, contactEquationStiffness: 5e7, contactEquationRelaxation: 3 }));
       w.addContactMaterial(new ContactMaterial(crateMat, mobMat, { friction: 0.7, restitution: 0 }));
+      w.addContactMaterial(new ContactMaterial(crateMat, slideMat, { friction: 0, restitution: 0 }));     // friction here stops things dead, so a shoved ninja goes without for a moment
 
-      const solid = (x, y, z, hx, hy, hz) => {
-        const b = new Body({ mass: 0, shape: new Box(new Vec3(hx, hy, hz)), position: new Vec3(x, y, z), collisionFilterGroup: SOLID, material: crateMat });
+      const solid = (x, y, z, hx, hy, hz, group) => {
+        const b = new Body({ mass: 0, shape: new Box(new Vec3(hx, hy, hz)), position: new Vec3(x, y, z), collisionFilterGroup: group || SOLID, material: crateMat });
         w.addBody(b); return b;
       };
       const { halfW: W, halfD: D } = T;
-      solid(0, -1, 0, W + 2, 1, D + 2);
+      this.island = level.island || null;     // { a, b }: an oval you can be blown off. Without it the arena has walls
+      solid(0, -1, 0, W + 3, 1, D + 3, FLOOR);
+      if (!this.island) {
       solid(-W - 1, 8, 0, 1, 10, D + 2); solid(W + 1, 8, 0, 1, 10, D + 2);
       solid(0, 8, -D - 1, W + 2, 10, 1); solid(0, 8, D + 1, W + 2, 10, 1);
+      }
 
       const plan = layout(level);
       for (const c of plan.blocks) {
@@ -104,6 +135,9 @@
 
       for (const n of plan.ninjas) this.addNinja(n.x, n.z, n.y);
       for (const w of level.walkers || []) for (let i = 0; i < (w.count || 1); i++) this.addWalker(w, i / (w.count || 1));
+      this.panels = []; this.houses = [];
+      for (const o of level.houses || []) this.addHouse(o);
+      this.props = (level.props || []).map(([kind, x, z, size = 1]) => ({ kind, x, z, size, r: kind === 'cactus' ? 0.2 * size : 0 }));
       this.targets = this.mobs.filter(m => m.kind === 'ninja').length;
 
       const [hx, hz] = plan.start;
@@ -112,12 +146,58 @@
       hb.owner = this.hero; w.addBody(hb);
     }
 
-    addNinja(x, z, feet) {
+    addHouse(o) {
+      const { panels, roof } = buildHouse(o), a = (o.rot || 0) * Math.PI / 180, c = Math.cos(a), n = Math.sin(a), house = { ...o, a, panels };
+      for (const p of panels) {
+        const [x, y, z] = p.l, half = p.size.map(v => v / 2 - 0.008);
+        const body = new Body({ mass: 0, type: Body.STATIC, shape: new Box(new Vec3(...half)), position: new Vec3(o.x + x * c + z * n, y, o.z - x * n + z * c), material: crateMat, collisionFilterGroup: CRATE });
+        body.quaternion.setFromEuler(0, a, 0); body.owner = p; body.addEventListener('collide', e => { if (p.falling) this.crateHit(p, e); });
+        const pts = []; for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) for (const k of [-0.25, 0.25]) { const u = (i + 0.5) / 7 - 0.5, v = (j + 0.5) / 7 - 0.5; pts.push(p.side === 'y' ? [u * p.size[0], k * p.size[1], v * p.size[2]] : p.size[0] > p.size[2] ? [u * p.size[0], v * p.size[1], k * p.size[2]] : [k * p.size[0], v * p.size[1], u * p.size[2]]); }
+        Object.assign(p, { body, half, pts, house, falling: false, loose: 0, age: 0, top: y, calm: 0, wasVy: 0 });
+        this.world.addBody(body); this.panels.push(p);
+      }
+      this.houses.push(house);
+      if (o.ninja) { const u = HOUSES[o.type].u, x = roof[0] + o.ninja[0] * u, y = roof[1], z = roof[2] + o.ninja[1] * u; this.addNinja(o.x + x * c + z * n, o.z - x * n + z * c, y, house); }
+    }
+    hitsPanel(p, q) { return !q.falling && this.near(p, q.body.position, 0.75) && this.covered(p, q.body.position, q.pts, q.body.quaternion); }
+    dropPanel(p) { this.panels.splice(this.panels.indexOf(p), 1); p.house.panels.splice(p.house.panels.indexOf(p), 1); p.gone = true; this.world.removeBody(p.body); }
+    breakPanel(p, from, why) { const q = p.body.position; this.dropPanel(p); this.emit('panel', { panel: p, why, x: q.x, y: q.y, z: q.z, bx: from.x, by: from.y, bz: from.z }); }
+
+    // What is still held up? A panel holds everything that rests on it, so a roof panel falls when the walls under it are gone
+    settle() {
+      for (const h of this.houses) {
+        const list = h.panels.filter(p => !p.falling), queue = list.filter(p => p.ground); for (const p of list) p.held = p.ground;
+        while (queue.length) {
+          const p = queue.shift();
+          for (const q of p.above) if (!q.gone && !q.falling && !q.held) { q.held = true; queue.push(q); }
+        }
+        for (const p of list) if (!p.held && !p.loose) p.loose = 0.04 + this.rng() * 0.16;
+      }
+    }
+    collapse() {
+      for (const p of this.panels.slice()) {
+        if (p.loose > 0 && !p.falling && (p.loose -= T.dt) <= 0) {
+          const b = p.body; p.falling = true; b.type = Body.DYNAMIC; b.mass = 2.2; b.updateMassProperties(); b.allowSleep = false; b.wakeUp(); p.top = b.position.y;
+          b.velocity.set(0, -0.5, 0); b.angularVelocity.set((this.rng() - 0.5) * 1.6, (this.rng() - 0.5) * 0.6, (this.rng() - 0.5) * 1.6);
+          this.emit('loosen', { panel: p });
+        }
+        if (!p.falling) continue;
+        const b = p.body; p.age += T.dt;
+        if (this.dropped(p, b.position, b.velocity) > 0.3 || p.age > 1.7) this.breakPanel(p, { x: b.position.x, y: b.position.y - 0.5, z: b.position.z }, 'fall');
+      }
+    }
+    // Past the edge of the island there is no floor
+    overEdge(b) {
+      if (!this.island || b.lost) return; const p = b.position, { a, b: d } = this.island;
+      if ((p.x / a) ** 2 + (p.z / d) ** 2 > 1) { b.lost = true; b.collisionFilterMask &= ~FLOOR; b.wakeUp(); const l = Math.hypot(p.x, p.z) || 1; b.velocity.x += p.x / l * 0.8; b.velocity.z += p.z / l * 0.8; }
+    }
+
+    addNinja(x, z, feet, house) {
       const r = 0.28, y = feet + r;
       const body = new Body({ mass: 0.2, shape: new Sphere(r), position: new Vec3(x, y, z), fixedRotation: true, material: mobMat,
         collisionFilterGroup: MOB, linearDamping: 0.02, allowSleep: false });
       const m = { kind: 'ninja', body, r, alive: true, id: this.mobs.length, top: y, calm: 0, wasVy: 0, stun: 0,
-        face: 0, lit: -1, panic: false, grounded: y < 0.4, moving: false };
+        face: 0, lit: -1, panic: false, grounded: y < 0.4, moving: false, house: house || null };
       body.owner = m;
       this.world.addBody(body); this.mobs.push(m);
     }
@@ -141,7 +221,7 @@
         const [tx, tz] = w.route[w.to], dx = tx - w.x, dz = tz - w.z, l = Math.hypot(dx, dz), s = Math.min(d, l);
         if (l > 1e-6) { w.x += dx / l * s; w.z += dz / l * s; }
         d -= s;
-        if (l - s < 1e-6) this.nextPoint(w);
+        if (l - s < 1e-6) { if (w.lit >= 0 && !w.loop && (w.to + w.sign < 0 || w.to + w.sign >= w.route.length)) return; this.nextPoint(w); }     // a lit one waits at the end of its route
       }
     }
     nextPoint(w) {
@@ -161,11 +241,12 @@
         m.alive = false; this.world.removeBody(m.body); if (!m.again[0].once) this.waiting.push({ t: T.respawn, again: m.again });
         this.emit('walkerblast', { mob: m }); this.explode({ x: m.x, y: T.blastY, z: m.z }); return;
       }
-      const ahead = () => { const [tx, tz] = m.route[m.to], l = Math.hypot(tx - m.x, tz - m.z) || 1; const x = m.x + (tx - m.x) / l * 0.3, z = m.z + (tz - m.z) / l * 0.3; return this.clearOfCrates(x, z, 0.24) && !(this.hero.alive && Math.hypot(this.hero.x - x, this.hero.z - z) < T.heroR + 0.2); };
+      const ahead = () => { const [tx, tz] = m.route[m.to], l = Math.hypot(tx - m.x, tz - m.z) || 1; const x = m.x + (tx - m.x) / l * 0.3, z = m.z + (tz - m.z) / l * 0.3; return this.clearOfCrates(x, z, 0.24) && !(this.hero.alive && !(m.jam > 0.5) && Math.hypot(this.hero.x - x, this.hero.z - z) < T.heroR + 0.2); };
       m.turned -= dt; m.moving = ahead();
       if (!m.moving && !lit && m.turned <= 0) { this.turnBack(m); m.turned = 0.4; m.moving = ahead(); }
       const x = m.x, z = m.z;
       if (m.moving) { this.along(m, (lit ? T.runSpeed : T.walkSpeed) * dt); if (Math.hypot(m.x - x, m.z - z) > 1e-5) m.face = Math.atan2(m.x - x, m.z - z); }
+      m.jam = Math.hypot(this.hero.x - m.x, this.hero.z - m.z) < 1 && (!m.moving || m.turned > 0) ? (m.jam || 0) + dt : Math.max(0, (m.jam || 0) - dt * 0.7);
       m.running = lit;
       p.set(m.x, m.r, m.z);
     }
@@ -202,7 +283,7 @@
     }
 
     addDoll(x, feet, z, face, v, from, why) {      // a limp body that the physics throws around
-      const b = new Body({ mass: 0.35, material: mobMat, position: new Vec3(x, feet + 0.57, z), collisionFilterGroup: DOLL, collisionFilterMask: CRATE | SOLID, linearDamping: 0.12, angularDamping: 0.35, allowSleep: false });
+      const b = new Body({ mass: 0.35, material: mobMat, position: new Vec3(x, feet + 0.57, z), collisionFilterGroup: DOLL, collisionFilterMask: CRATE | SOLID | FLOOR, linearDamping: 0.12, angularDamping: 0.35, allowSleep: false });
       b.addShape(new Sphere(0.31), new Vec3(0, 0.24, 0)); b.addShape(new Box(new Vec3(0.2, 0.27, 0.16)), new Vec3(0, -0.28, 0));
       b.quaternion.setFromEuler(-0.42, 0, 0); b.quaternion.mult(new CANNON.Quaternion().setFromEuler(0, face, 0), b.quaternion);
       const k = why === 'blast' ? 1 : 0.35; let dx = x - from.x, dz = z - from.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
@@ -234,21 +315,23 @@
     // ---- free space on the ground ----
 
     closest(crate, x, y, z) {  // nearest point of a tilted crate to (x, y, z), written to tmp2
-      const b = crate.body, h = T.crate;
+      const b = crate.body, [hx, hy, hz] = crate.half || CUBE;
       tmp.set(x, y, z); b.pointToLocalFrame(tmp, tmp2);
-      crate.inside = Math.abs(tmp2.x) < h && Math.abs(tmp2.y) < h && Math.abs(tmp2.z) < h;
-      tmp2.set(Math.max(-h, Math.min(h, tmp2.x)), Math.max(-h, Math.min(h, tmp2.y)), Math.max(-h, Math.min(h, tmp2.z)));
+      crate.inside = Math.abs(tmp2.x) < hx && Math.abs(tmp2.y) < hy && Math.abs(tmp2.z) < hz;
+      tmp2.set(Math.max(-hx, Math.min(hx, tmp2.x)), Math.max(-hy, Math.min(hy, tmp2.y)), Math.max(-hz, Math.min(hz, tmp2.z)));
       b.pointToWorldFrame(tmp2, tmp2);
       return tmp2;
     }
 
     free(x, z, r, skipBombs) {
-      if (Math.abs(x) > T.halfW - r || Math.abs(z) > T.halfD - r) return false;
+      if (this.island ? (x / (this.island.a - r)) ** 2 + (z / (this.island.b - r)) ** 2 > 1 : Math.abs(x) > T.halfW - r || Math.abs(z) > T.halfD - r) return false;
+      for (const p of this.props) if (p.r && Math.hypot(p.x - x, p.z - z) < p.r + r) return false;
       if (!skipBombs) for (const b of this.bombs) if (Math.hypot(b.x - x, b.z - z) < r + 0.3) return false;
       return this.clearOfCrates(x, z, r);
     }
+    solids() { return this.panels.length ? this.crates.concat(this.panels.filter(p => p.tier === 0 && p.kind === 'wall' && !p.falling)) : this.crates; }
     clearOfCrates(x, z, r) {
-      for (const c of this.crates) {
+      for (const c of this.solids()) {
         const p = c.body.position;
         if (p.y > 1.7 || Math.abs(p.x - x) > 1.3 || Math.abs(p.z - z) > 1.3) continue;
         const q = this.closest(c, x, 0.4, z);
@@ -258,11 +341,11 @@
     }
 
     // Ninjas and walking bombs are solid for the hero
-    inTheWay(ninjasOnly) { return this.mobs.filter(m => m.alive && m.body.position.y < 1 && (m.kind === 'ninja' || !ninjasOnly)); }
+    inTheWay(ninjasOnly) { return this.mobs.filter(m => m.alive && m.body.position.y < 1 && (m.kind === 'ninja' || (!ninjasOnly && !(m.jam > 0.5)))); }      // a bomb stuck against the hero lets go after half a second
     heroFits(x, z, r, ninjasOnly) { return this.free(x, z, r, true) && !this.inTheWay(ninjasOnly).some(m => Math.hypot(m.body.position.x - x, m.body.position.z - z) < r + T.mobR); }
 
     resolve(h, r) {            // push the hero out of anything solid
-      const Wx = T.halfW - r, Wz = T.halfD - r;
+      const Wx = T.halfW - r, Wz = T.halfD - r, solids = this.solids();
       for (let it = 0; it < 4; it++) {
         let moved = false;
         const out = (nx, nz, d) => { h.x += nx * d; h.z += nz * d; moved = true; };
@@ -275,7 +358,8 @@
           const dx = h.x - m.body.position.x, dz = h.z - m.body.position.z, d = Math.hypot(dx, dz) || 1e-4;
           if (d < r + T.mobR) out(dx / d, dz / d, r + T.mobR - d);
         }
-        for (const c of this.crates) {
+        for (const q of this.props) { if (!q.r) continue; const dx = h.x - q.x, dz = h.z - q.z, d = Math.hypot(dx, dz) || 1e-4; if (d < r + q.r) out(dx / d, dz / d, r + q.r - d); }
+        for (const c of solids) {
           const p = c.body.position;
           if (p.y > 1.7 || Math.abs(p.x - h.x) > 1.3 || Math.abs(p.z - h.z) > 1.3) continue;
           const q = this.closest(c, h.x, 0.4, h.z);
@@ -286,7 +370,8 @@
           if (c.inside || f < 1e-4) { dx = h.x - p.x; dz = h.z - p.z; f = Math.hypot(dx, dz) || 1; depth = 0.08; }
           out(dx / f, dz / f, depth);
         }
-        h.x = Math.max(-Wx, Math.min(Wx, h.x)); h.z = Math.max(-Wz, Math.min(Wz, h.z));
+        if (this.island) { const k = Math.hypot(h.x / (this.island.a - r), h.z / (this.island.b - r)); if (k > 1) { h.x /= k; h.z /= k; } }
+        else { h.x = Math.max(-Wx, Math.min(Wx, h.x)); h.z = Math.max(-Wz, Math.min(Wz, h.z)); }
         if (!moved) break;
       }
     }
@@ -394,11 +479,14 @@
       };
       const hit = new Set(this.crates.filter(c => this.hitsCrate(p, c)));       // all measured before anything breaks
       const far1 = this.crates.filter(c => c.kind !== 's' && c.kind !== 't' && this.reaches(p, c.body.position, far)), mobs = this.mobs.filter(m => m.alive).map(m => [m, this.hitsMob(p, m), m.kind === 'ninja' && this.reaches(p, m.body.position, farMob)]);
-      const heroHit = this.hero.alive && this.hitsHero(p);
+      const heroHit = this.hero.alive && this.hitsHero(p), torn = this.panels.filter(q => this.hitsPanel(p, q));
       this.crates = this.crates.filter(c => !(hit.has(c) && this.damage(c, p, 'blast')));
+      for (const q of torn) this.breakPanel(q, p, 'blast');
+      if (torn.length) this.settle();
+      this.props = this.props.filter(q => { if (Math.hypot(q.x - p.x, q.z - p.z) > R + 0.1) return true; this.emit('prop', { prop: q, bx: p.x, bz: p.z }); return false; });
       for (const c of this.crates) c.body.wakeUp();
       for (const c of far1) if (this.crates.includes(c)) shove(c.body, 1, far);
-      for (const [m, direct, near] of mobs) if (m.alive) { if (direct) this.hurt(m, p, 'blast'); else if (near) shove(m.body, 0.9, farMob); }
+      for (const [m, direct, near] of mobs) if (m.alive) { if (direct) this.hurt(m, p, 'blast'); else if (near) { shove(m.body, 0.9, farMob); if (this.island) { m.skid = true; m.body.material = slideMat; } } }
       for (const b of this.bombs) if (b.fuse > 0.14 && this.reaches(p, b, R + 0.22)) b.fuse = 0.14;
       const h = this.hero;
       if (heroHit && this.state === 'play') {
@@ -413,12 +501,13 @@
 
     mob(m) {
       const b = m.body, p = b.position, v = b.velocity, dt = T.dt;
-      if (p.y < -2) { this.hurt(m, p, 'fall'); return; }
+      this.overEdge(b); if (p.y < -0.9) { this.hurt(m, { x: 0, z: 0 }, 'edge'); return; }
 
       const drop = this.dropped(m, p, v);
-      if (drop >= T.fallKill) { this.hurt(m, { x: p.x - v.x, z: p.z - v.z }, 'fall'); return; }
+      if (drop >= (m.house ? T.houseFall : T.fallKill) || (m.house && m.top - p.y > 0.8 && Math.abs(v.y) < 0.4)) { this.hurt(m, { x: p.x - v.x, z: p.z - v.z }, 'fall'); return; }
       if (drop >= T.fallStun && m.stun <= 0) { m.stun = 1.6; this.emit('stun', { mob: m }); }
       m.grounded = p.y < m.r + 0.12;
+      if (m.skid) { v.x *= T.skid; v.z *= T.skid; if (Math.hypot(v.x, v.z) < 0.35) { m.skid = false; b.material = mobMat; } }
 
       // who is about to go off near me?
       let threat = null, near = T.blast + 1.1;
@@ -438,19 +527,22 @@
       this.mobs = this.mobs.filter(m => m.alive || m.kind === 'ninja');
       for (const w of this.waiting) if ((w.t -= T.dt) <= 0) this.emit('respawn', { mob: this.addWalker(...w.again) });
       this.waiting = this.waiting.filter(w => w.t > 0);
+      this.collapse();
+      for (const d of this.dolls) this.overEdge(d.body);
       for (const d of this.dolls) if ((d.age += T.dt) > T.dollTime) { d.gone = true; this.world.removeBody(d.body); }
       this.dolls = this.dolls.filter(d => !d.gone);
       this.world.step(T.dt);
       for (const f of this.late.splice(0)) f();
 
       this.crates = this.crates.filter(c => {
+        this.overEdge(c.body); if (c.body.position.y < -9) { this.world.removeBody(c.body); return false; }
         if (c.body.sleepState === Body.SLEEPING) { c.top = c.body.position.y; c.wasVy = 0; return true; }
         if (this.dropped(c, c.body.position, c.body.velocity) < T.fallKill) return true;
         c.top = c.body.position.y;
         return !this.damage(c, { x: c.body.position.x, y: c.body.position.y - 0.6, z: c.body.position.z }, 'fall');
       });
 
-      let busy = this.bombs.length > 0;
+      let busy = this.bombs.length > 0 || this.panels.some(p => p.falling || p.loose > 0);
       for (const c of this.crates) {
         const p = c.body.position; if (c.fuse > 0) busy = true;
         if (c.body.sleepState !== Body.SLEEPING && c.body.velocity.lengthSquared() > 0.12) busy = true;

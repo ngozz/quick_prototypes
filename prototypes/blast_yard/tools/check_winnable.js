@@ -3,7 +3,7 @@
      node tools/check_winnable.js [tries per level] [level number] */
 const fs = require('fs'), path = require('path'), vm = require('vm');
 globalThis.window = globalThis;
-for (const f of ['cannon.min.js', 'sim.js', 'levels.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), f);
+for (const f of ['cannon.min.js', 'houses.js', 'sim.js', 'levels.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), f);
 const tries = +process.argv[2] || 60, only = +process.argv[3] || 0;
 const seeded = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
@@ -40,8 +40,12 @@ function play(level, seed) {
     const r = reach(sim, sim.hero.x, sim.hero.z), alive = sim.mobs.filter(m => m.alive && m.kind === 'ninja'), walkers = sim.mobs.filter(m => m.alive && m.kind === 'walker' && m.lit < 0);
     const spots = []; let dropAt = 0;
     const near = m => r.cells.some(c => Math.hypot(c[0] - m.body.position.x, c[1] - m.body.position.z) < 1.35);
-    const open = alive.filter(near), kind = rng();
-    if (walkers.length && kind < (open.length ? 0.5 : 0.8)) {        // meet a walking bomb somewhere on its route
+    const open = alive.filter(near), roofs = alive.filter(m => m.house && m.body.position.y > 1), kind = rng();
+    if (roofs.length && kind > 0.72) {                                // knock the walls out from under a ninja on a house
+      const h = roofs[Math.floor(rng() * roofs.length)].house, low = h.panels.filter(p => p.tier === 0 && p.kind === 'wall');
+      const q = low.length ? low[Math.floor(rng() * low.length)].body.position : h;
+      for (const c of r.cells) { const d = Math.hypot(c[0] - q.x, c[1] - q.z); if (d < 1.3) spots.push([-Math.abs(d - 0.6) + rng() * 0.6, c]); }
+    } else    if (walkers.length && kind < (open.length ? 0.5 : 0.8)) {        // meet a walking bomb somewhere on its route
       const m = walkers[Math.floor(rng() * walkers.length)], wait = 1 + rng() * 5, at = sim.foresee(m, wait + TUNE.fuse);
       dropAt = sim.time + wait;
       for (const c of r.cells) { const d = Math.hypot(c[0] - at.x, c[1] - at.z); if (d < 1.4) spots.push([-Math.abs(d - 0.9) + rng() * 0.6, c]); }
@@ -77,10 +81,10 @@ function play(level, seed) {
 LEVELS.forEach((level, n) => {
   if (only && only !== n + 1) return;
   // wake every crate and see whether the pile holds
-  const s = new Sim({ ...level, walkers: [] }, seeded(1)), all = [...s.crates]; s.crates.forEach(c => c.body.wakeUp());
+  const s = new Sim({ ...level, walkers: [] }, seeded(1)), all = [...s.crates]; s.crates.forEach(c => c.body.wakeUp()); s.settle();
   let slow = 0; for (let i = 0; i < 300; i++) { const t = process.hrtime.bigint(); s.step(); slow = Math.max(slow, Number(process.hrtime.bigint() - t) / 1e6); }
   const drift = Math.max(0, ...all.map(c => Math.hypot(c.body.position.x - c.x, c.body.position.y - c.y, c.body.position.z - c.z)));
-  const onFoot = s.mobs.filter(m => m.alive).length === s.mobs.length;
+  const onFoot = s.mobs.filter(m => m.alive).length === s.mobs.length && !s.panels.some(p => p.loose || p.falling);
 
   const wins = {}, why = {}; let best = null;
   const until = Date.now() + 30000; let played = 0;         // stop after 30 seconds a level
