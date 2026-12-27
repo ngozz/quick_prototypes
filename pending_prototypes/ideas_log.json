@@ -2,8 +2,8 @@
   "updated_at": "2026-12-27",
   "rules": {
     "count_per_run": 2,
-    "concept": "Based on popular modern casual mobile games with a genuinely unique gameplay twist or 2-game mashup. No need for old PC classics and no thin reskins/quota wrappers.",
-    "research": "Research current popular casual mobile mechanics, compare 4-5 candidate ideas side-by-side, and select the best 2 before building.",
+    "concept": "Draw from past/present well-known games/themes AND/OR popular modern casual mobile games, with a genuinely unique turn-to-turn gameplay twist or 2-game mashup. Never ship a thin reskin or quota wrapper.",
+    "research": "Research popular casual mobile and well-known mechanics, compare 4-5 candidate ideas side-by-side, and select the best 2 before building.",
     "monetization": "Crystal-clear near-miss lose condition that makes the player feel 1 move/piece away and want to revive."
   },
   "existing_prototypes": [
@@ -39,7 +39,7 @@
     {
       "slug": "echo_step",
       "title": "Echo Step",
-      "reason": "Too abstract; not grounded in popular casual mobile mechanics with a strong revive hook.",
+      "reason": "Too abstract; not grounded in well-known/popular game mechanics with a strong revive hook.",
       "date": "2026-12-27"
     },
     {
