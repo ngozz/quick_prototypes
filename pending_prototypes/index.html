@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pending Prototypes — quick_prototypes</title>
+<style>
+  :root {
+    --bg: #f4efe6;
+    --card: #fffdf9;
+    --border: #dfd5c4;
+    --ink: #27231e;
+    --muted: #6c6357;
+    --teal: #0f766e;
+    --amber: #b45309;
+    --amber-bg: #fef3c7;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    padding: 20px 16px 40px;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; }
+  header {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+    gap: 12px; margin-bottom: 18px;
+  }
+  .back {
+    display: inline-block; font-size: 12.5px; font-weight: 700; color: var(--teal);
+    text-decoration: none; margin-bottom: 6px;
+  }
+  h1 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
+  .sub { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+  .count {
+    font-size: 12.5px; font-weight: 700; color: var(--muted);
+    background: var(--card); border: 1.5px solid var(--border);
+    padding: 6px 12px; border-radius: 999px;
+  }
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px;
+  }
+  .card {
+    background: var(--card); border: 1.5px solid var(--border); border-radius: 16px;
+    padding: 16px; display: flex; flex-direction: column; gap: 9px;
+    box-shadow: 0 4px 14px rgba(39,35,30,0.05);
+  }
+  .card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .badge {
+    font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em;
+    background: var(--amber-bg); color: var(--amber); padding: 3px 8px; border-radius: 999px;
+  }
+  .date { font-size: 11.5px; color: var(--muted); }
+  .card h2 { margin: 0; font-size: 19px; font-weight: 800; }
+  .mashup { font-size: 12.5px; font-weight: 700; color: var(--teal); }
+  .desc { margin: 0; font-size: 13px; color: var(--ink); line-height: 1.45; }
+  .hook {
+    margin: 0; font-size: 12px; color: var(--muted); background: #f3ede2;
+    padding: 8px 10px; border-radius: 10px; line-height: 1.4;
+  }
+  .hook strong { color: var(--ink); }
+  .play {
+    margin-top: auto; display: inline-flex; align-items: center; justify-content: center;
+    text-decoration: none; font-weight: 800; font-size: 13.5px;
+    background: var(--teal); color: #fff; padding: 10px 14px; border-radius: 10px;
+  }
+  .play:hover { background: #0d625c; }
+  .empty {
+    background: var(--card); border: 1.5px dashed var(--border); border-radius: 14px;
+    padding: 28px; text-align: center; color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <a class="back" href="../">&larr; Back to Main Prototypes</a>
+      <h1>Pending Prototypes</h1>
+      <p class="sub">Daily experimental mashups queued for review before promoting to <code>prototypes/</code>.</p>
+    </div>
+    <div id="countBadge" class="count">0 builds</div>
+  </header>
+  <div id="list" class="grid"></div>
+</div>
+<script src="./manifest.js"></script>
+<script>
+  const items = (window.PENDING_PROTOTYPES || []).slice().reverse();
+  const list = document.getElementById("list");
+  document.getElementById("countBadge").textContent = `${items.length} build${items.length === 1 ? "" : "s"}`;
+  if (!items.length) {
+    list.innerHTML = `<div class="empty">No pending prototypes yet.</div>`;
+  } else {
+    items.forEach(p => {
+      const card = document.createElement("article");
+      card.className = "card";
+      card.innerHTML = `
+        <div class="card-top">
+          <span class="badge">${p.status || "pending"}</span>
+          <span class="date">${p.addedAt || ""}</span>
+        </div>
+        <h2>${p.title}</h2>
+        <div class="mashup">${p.baseGames}</div>
+        <p class="desc">${p.twist}</p>
+        <p class="hook"><strong>Revive Hook:</strong> ${p.reviveHook}</p>
+        <a class="play" href="${p.path}">Play Test (${p.levels || "?"} levels)</a>
+      `;
+      list.appendChild(card);
+    });
+  }
+</script>
+</body>
+</html>

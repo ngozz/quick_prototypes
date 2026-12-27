@@ -1,0 +1,44 @@
+{
+  "updated_at": "2026-12-27",
+  "rules": {
+    "concept": "Must be based on past or present well-known games or themes, with a twist or a mashup of 2 games.",
+    "monetization": "Must have a clear lose condition that feels close (near-miss) and makes the player want to revive."
+  },
+  "existing_prototypes": [
+    "big_catch",
+    "blast_yard",
+    "chroma_core",
+    "flux_link",
+    "fold",
+    "inkfold",
+    "lantern",
+    "lantern_garden",
+    "leaky_boat",
+    "nova",
+    "one_thread",
+    "pulse",
+    "ring_cascade",
+    "ripple",
+    "snap_band",
+    "wood_puzzle"
+  ],
+  "pending_prototypes": [
+    {
+      "slug": "mine_dig",
+      "title": "Mine Dig",
+      "base_games": "Minesweeper × Gold Miner / Treasure Quota",
+      "twist": "Classic mine numbers plus buried gem quota under a tight pickaxe move budget",
+      "revive_hook": "Two near-miss revives: defuse hit mine or +3 extra picks for 50 play coins",
+      "added_at": "2026-12-27",
+      "status": "pending"
+    }
+  ],
+  "rejected_ideas": [
+    {
+      "slug": "echo_step",
+      "title": "Echo Step",
+      "reason": "Too abstract; not grounded in a well-known game/theme mashup with a strong near-miss revive hook.",
+      "date": "2026-12-27"
+    }
+  ]
+}
