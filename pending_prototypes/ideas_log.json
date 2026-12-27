@@ -1,8 +1,10 @@
 {
   "updated_at": "2026-12-27",
   "rules": {
-    "concept": "Must be based on past or present well-known games or themes, with a twist or a mashup of 2 games.",
-    "monetization": "Must have a clear lose condition that feels close (near-miss) and makes the player want to revive."
+    "count_per_run": 2,
+    "concept": "Based on popular modern casual mobile games with a genuinely unique gameplay twist or 2-game mashup. No need for old PC classics and no thin reskins/quota wrappers.",
+    "research": "Research current popular casual mobile mechanics, compare 4-5 candidate ideas side-by-side, and select the best 2 before building.",
+    "monetization": "Crystal-clear near-miss lose condition that makes the player feel 1 move/piece away and want to revive."
   },
   "existing_prototypes": [
     "big_catch",
@@ -30,14 +32,20 @@
       "twist": "Classic mine numbers plus buried gem quota under a tight pickaxe move budget",
       "revive_hook": "Two near-miss revives: defuse hit mine or +3 extra picks for 50 play coins",
       "added_at": "2026-12-27",
-      "status": "pending"
+      "status": "rejected"
     }
   ],
   "rejected_ideas": [
     {
       "slug": "echo_step",
       "title": "Echo Step",
-      "reason": "Too abstract; not grounded in a well-known game/theme mashup with a strong near-miss revive hook.",
+      "reason": "Too abstract; not grounded in popular casual mobile mechanics with a strong revive hook.",
+      "date": "2026-12-27"
+    },
+    {
+      "slug": "mine_dig",
+      "title": "Mine Dig",
+      "reason": "Felt like plain Minesweeper with a quota wrapper; core gameplay was not unique enough.",
       "date": "2026-12-27"
     }
   ]
