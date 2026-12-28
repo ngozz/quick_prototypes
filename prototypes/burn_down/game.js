@@ -260,7 +260,8 @@ function onStone(a, o, d) {
   if (p) { a.x = p.x; a.y = p.y; a.z = p.z; }
 }
 function tap(px, py) {
-  if (state !== 'play' || !S.left) return; if (coach) { const e = $('coach'); e.classList.remove('nudge'); void e.offsetWidth; e.classList.add('nudge'); return; } const a = aim(px, py); if (!a) return; if (S.matches < 1) return;
+  if (state !== 'play' || !S.left) return; if (coach) { const e = $('coach'); e.classList.remove('nudge'); void e.offsetWidth; e.classList.add('nudge'); return; } const a = aim(px, py); if (!a) { if (py > H * .78 && Math.abs(px - W / 2) < H * .11) nextMachine(); return; }      // tapping the machine shows the next look
+   if (S.matches < 1) return;
   a.rock = true; B.throwAt(S, a); sfx.throw(); hud(); if (tipT > .05) tipT = .01; const left = S.matches; if (left < 2) B.later(S, B.CFG.FLY, () => { if (state === 'play' && S.matches === left) tell(left ? 'Last shot!' : 'No shots left. Hope for the best!', left ? 1.6 : 2.5); });      // not before the rock has flown past
 }
 const C = $('c');
@@ -270,6 +271,7 @@ C.addEventListener('pointerup', e => { if (!ptr || e.pointerId !== ptr.id) retur
 $('again').onclick = () => { snd.wake(); start(n, true); };
 $('pause').onclick = () => { snd.wake(); const g = $('grid'); g.innerHTML = ''; LEVELS.forEach((L, i) => { const b = document.createElement('button'); b.innerHTML = `${i + 1}${starRow(saved.best[i] ? starsFor(saved.best[i], L) : 0)}`; b.setAttribute('aria-label', `Level ${i + 1}, ${L.name}`); b.className = (saved.best[i] ? 'done ' : '') + (i === n ? 'cur' : ''); b.onclick = () => start(i); g.append(b); }); $('snd').textContent = `Sound: ${snd.on ? 'on' : 'off'}`; $('menu').hidden = false; };
 const viewText = () => { $('view').textContent = `Camera: ${view()[0]}`; }; viewText(); $('view').onclick = () => { saved.view = ((saved.view ?? 1) + 1) % VIEWS.length; save(); viewText(); fitYaw = 1e9; };
+const machineText = () => { $('machine').textContent = `Launcher: ${machine().name}`; }, nextMachine = () => { saved.machine = (MACHINES.indexOf(machine()) + 1) % MACHINES.length; save(); machineText(); sfx.light(); if (state === 'play') tell(machine().name, 1.5); }; $('machine').onclick = nextMachine;
 $('resume').onclick = () => { $('menu').hidden = true; }; $('snd').onclick = () => { snd.toggle(); $('snd').textContent = `Sound: ${snd.on ? 'on' : 'off'}`; };
 addEventListener('resize', resize); document.addEventListener('visibilitychange', () => snd.hush(document.hidden)); C.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -319,13 +321,8 @@ function emit(dt) {                                                             
 }
 /* ---------- the trebuchet and its burning rocks ----------
    It stands on its own bit of rock at the bottom of the screen and goes where the camera goes. A tap swings the arm (SWING seconds), then the rock flies the rest of CFG.FLY */
-const SWING = .17, REST = 2.05, UPTO = -.1, PIVOT = 1.5, ARM = 1.8, ROCK = .42;
-const beam = (a, b, w, c) => { const d = b.clone().sub(a), m = new T.Matrix4().compose(a.clone().add(b).multiplyScalar(.5), new T.Quaternion().setFromUnitVectors(UP, d.clone().normalize()), V(w, d.length(), w)); return [m, c]; };
-const block = (x, y, z, w, h, d, c) => [new T.Matrix4().compose(V(x, y, z), new T.Quaternion(), V(w, h, d)), c];
-const FRAME = [-1, 1].flatMap(s => [block(s * .58, .11, 0, .24, .22, 2.1, 'dark'), beam(V(s * .58, .15, .72), V(s * .58, PIVOT + .06, .02), .19, 'wood'), beam(V(s * .58, .15, -.72), V(s * .58, PIVOT + .06, -.02), .19, 'wood')]).concat([block(0, .13, -.78, 1.3, .17, .2, 'dark'), block(0, PIVOT, 0, 1.5, .17, .17, 'dark')]);
-const LEVER = [block(0, (ARM - .8) / 2, 0, .19, ARM + .8, .19, 'wood'), block(0, -.82, 0, .74, .6, .6, 'stone'), block(0, -.82, 0, .78, .15, .64, 'red')];      // y goes along the arm: the bowl is up, the weight is down
-const treM = inst(softBox(), softMat, 16), treRoot = new T.Group(), treArm = new T.Group(); { const n = FRAME.length + LEVER.length, ex = new Float32Array(64); [...FRAME, ...LEVER].forEach(([, c], i) => { ex.set([c === 'stone' ? 1 : c === 'red' ? 3 : 0, 0, .05, i * .13 % 1], i * 4); treM.setColorAt(i, COL[c]); }); treM.geometry.setAttribute('ex', new T.InstancedBufferAttribute(ex, 4)); treM.count = n; }
-{ const pad = new T.Mesh(merge([[new T.CylinderGeometry(1.6, 1.57, .16, 40).translate(0, -.08, 0), 0x3b9496], [new T.CylinderGeometry(1.57, 1.52, .16, 40).translate(0, -.24, 0), 0x1b6a6c], [new T.CylinderGeometry(1.48, .9, 1.6, 40).translate(0, -1.1, 0), 0x251650]]), new T.MeshLambertMaterial({ vertexColors: true })), bowl = new T.Mesh(new T.LatheGeometry([[0, -.34], [.26, -.3], [.44, -.13], [.5, .06], [.43, .06], [.37, -.08], [.22, -.2], [0, -.23]].map(p => new T.Vector2(...p)), 24).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: 0x9a5c34, side: T.DoubleSide })); bowl.position.set(0, ARM, -.12); treArm.position.y = PIVOT; treArm.add(bowl); treRoot.add(pad, treArm); sc.add(treRoot); }
+const SWING = .17, plainWood = soft(new T.MeshLambertMaterial({ color: 0xffffff })); { const f = plainWood.onBeforeCompile; plainWood.onBeforeCompile = q => { f(q); q.uniforms.sootA = { value: [0, 0, 0, 0] }; }; }
+const MACHINES = BurnLaunchers({ T, V, merge, softBox, wood: plainWood }), machine = () => MACHINES[saved.machine ?? 3] || MACHINES[3]; for (const m of MACHINES) { m.root.visible = false; sc.add(m.root); }
 /* The rock: a ball of red and orange sackcloth, sewn together with thick rope */
 const rockM = (() => {
   const w = 512, h = 256, tex = canvasTex(w, h, x => { const im = x.createImageData(w, h), D = im.data, C = [[250, 134, 14], [206, 30, 44], [172, 18, 34]]; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const th = (j + .5) / h * Math.PI, ph = i / w * Math.PI * 2, y = Math.cos(th), px = -Math.cos(ph) * Math.sin(th), a = (Math.atan2(y, px) / Math.PI / 2 + 1.25) % 1, c = C[a * 3 | 0], q = i * .19635 * 1.5, r = j * .3927, k = .56 + .5 * Math.pow(Math.abs(((Math.floor(i / 6) + Math.floor(j / 6)) % 2 ? Math.sin(i / 6 * Math.PI) : Math.sin(j / 6 * Math.PI))), .7), o = (j * w + i) * 4; D[o] = Math.min(255, c[0] * k); D[o + 1] = c[1] * k; D[o + 2] = c[2] * k; D[o + 3] = 255; } x.putImageData(im, 0, 0); });
@@ -346,16 +343,17 @@ if(m<.02)discard;gl_FragColor=vec4(mix(vec3(1.,.33,.015),mix(vec3(1.,.6,.02),vec
 }` })); fireM.frustumCulled = false; fireM.renderOrder = 4; sc.add(fireM);
 const arm = { v: 0, from: 0, cur: null, since: 9, load: 1, yaw: 0, hide: 0 };
 function drawShots(dt, real) {
+  const cur = S.throws.reduce((a, q) => q.rock && B.CFG.FLY - q.t < SWING ? q : a, null);
   /* where it stands: always the same place and size on the screen. It sinks out of the picture when buttons or the turning lesson need the room */
-  const away = coach || state === 'won' || state === 'lost' ? 1 : 0, D = Math.min(26, dist * zoom * .5), s = D / 33, t = Math.tan(cam.fov * Math.PI / 360); arm.hide += (away - arm.hide) * Math.min(1, real * 6); treRoot.visible = treM.visible = arm.hide < .97;
-  treRoot.position.set(0, (-.86 - arm.hide * .5) * t * D, -D).applyQuaternion(cam.quaternion).add(cam.position); treRoot.scale.setScalar(s);
-  const cur = S.throws.reduce((a, q) => q.rock && B.CFG.FLY - q.t < SWING ? q : a, null); let k = 0, n = 0; const old = arm.v;
+  const away = coach || state === 'won' || state === 'lost' ? 1 : 0, D = Math.min(26, dist * zoom * .5), s = D / 33, t = Math.tan(cam.fov * Math.PI / 360); arm.hide += (away - arm.hide) * Math.min(1, real * 6); const M = machine(), body = M.root; for (const m of MACHINES) m.root.visible = m === M && arm.hide < .97;
+  body.position.set(0, (-.86 - arm.hide * .5) * t * D, -D).applyQuaternion(cam.quaternion).add(cam.position); const k0 = s * M.size, sq = arm.since < .7 ? Math.sin(arm.since * 24) * Math.exp(-arm.since * 6) * .13 * (M.squash || .25) : cur ? -.1 * (M.squash || .25) : 0; body.scale.set(k0 * (1 - sq * .6), k0 * (1 + sq), k0 * (1 - sq * .6));      // it bounces after the throw
+   let k = 0, n = 0; const old = arm.v;
   if (cur) { if (cur !== arm.cur) { arm.cur = cur; arm.from = arm.v; } const u = cl((B.CFG.FLY - cur.t) / SWING, 0, 1); arm.v = arm.from < .4 ? arm.from + (1 - arm.from) * u * u : u < .45 ? arm.from + (.35 - arm.from) * u / .45 : .35 + .65 * ((u - .45) / .55) ** 2; arm.since = 0; arm.load = 1; _v.set(cur.x, cur.y, cur.z).project(cam); arm.yaw += (cl(-_v.x * .5, -.4, .4) - arm.yaw) * Math.min(1, dt * 22); }
   else { arm.since += dt; if (arm.since < .2) arm.v = 1 + Math.sin(arm.since * 32) * Math.exp(-arm.since * 14) * .09; else arm.v += (0 - arm.v) * (1 - Math.exp(-dt * 8)); if (arm.since < .34) arm.load = 0; else if (S.matches > 0) arm.load = Math.min(1, arm.load + dt * 6); else arm.load = 0; if (arm.since > .5) arm.yaw *= Math.exp(-dt * 5); }
-  treRoot.rotation.y = yaw + arm.yaw; treArm.rotation.x = REST + (UPTO - REST) * arm.v; treRoot.updateMatrixWorld(); let i = 0; for (const [m] of FRAME) treM.setMatrixAt(i++, _m.multiplyMatrices(treRoot.matrixWorld, m)); for (const [m] of LEVER) treM.setMatrixAt(i++, _m.multiplyMatrices(treArm.matrixWorld, m)); treM.instanceMatrix.needsUpdate = true;
-  const held = V(0, ARM, -.34).applyMatrix4(treArm.matrixWorld), right = V().setFromMatrixColumn(cam.matrixWorld, 0), up = V().setFromMatrixColumn(cam.matrixWorld, 1), A = fireG.attributes;
-  const put = (p, r, tail, len, spin, seed) => { if (k >= rockM.length) return; const m = rockM[k++]; m.visible = true; m.position.copy(p); m.scale.setScalar(r); m.quaternion.copy(cam.quaternion).multiply(_q2.setFromAxisAngle(_s.set(0, 0, 1), 1.3)).multiply(_q.setFromAxisAngle(_s.set(.3, .9, .1).normalize(), spin)); let x = tail.dot(right), y = tail.dot(up); const l = Math.hypot(x, y); if (l < .001) { x = 0; y = 1; } else { x /= l; y /= l; } for (const f of [-1, 1]) { A.at.array.set([p.x, p.y, p.z, r], n * 4); A.to.array.set([x, y, len, f * seed], n++ * 4); } glow.put(p.x, p.y, p.z, r * 6, 1, .36, .07, .3); };
-  if (arm.load > 0 && treRoot.visible) put(held, ROCK * s * arm.load, UP, 1.75, .5, .31);
+  body.rotation.set(0, yaw + arm.yaw, 0); const spot = M.pose(arm.v, clock); body.updateMatrixWorld(); const ROCK = M.rock * M.size;
+  const held = spot.applyMatrix4(body.matrixWorld), right = V().setFromMatrixColumn(cam.matrixWorld, 0), up = V().setFromMatrixColumn(cam.matrixWorld, 1), A = fireG.attributes;
+  const put = (p, r, tail, len, spin, seed, front = 1) => { if (k >= rockM.length) return; const m = rockM[k++]; m.visible = true; m.position.copy(p); m.scale.setScalar(r); m.quaternion.copy(cam.quaternion).multiply(_q2.setFromAxisAngle(_s.set(0, 0, 1), 1.3)).multiply(_q.setFromAxisAngle(_s.set(.3, .9, .1).normalize(), spin)); let x = tail.dot(right), y = tail.dot(up); const l = Math.hypot(x, y); if (l < .001) { x = 0; y = 1; } else { x /= l; y /= l; } for (const f of front ? [-1, 1] : [-1]) { A.at.array.set([p.x, p.y, p.z, r], n * 4); A.to.array.set([x, y, len, f * seed], n++ * 4); } glow.put(p.x, p.y, p.z, r * 6, 1, .36, .07, .3); };
+  if (arm.load > 0 && body.visible) put(held, ROCK * s * arm.load, UP, 1.75, .5, .31, M.open || arm.v < .5);      // no flames in front once the back of the bowl is towards the player
   for (const a of S.throws) if (a.rock) {
     const age = B.CFG.FLY - a.t; if (age < SWING) { if (a !== cur) a.from ||= held.clone(); continue; } if (!a.from) { a.from = held.clone(); a.seed = rr(.1, .9); for (let q = 0; q < 6; q++) spark(held.x, held.y, held.z, 2.4, HOT, .09, .4, 5); }
     const u = cl((age - SWING) / (B.CFG.FLY - SWING), 0, 1), at = (v, o) => { o.copy(a.from).lerp(_s.set(a.x, a.y, a.z), v); o.y += Math.sin(v * Math.PI) * 1.5; return o; }, p = at(u, V()), tail = at(Math.max(0, u - .06), V()).sub(p); if (u < .07) tail.set(0, -1, 0);
@@ -411,6 +409,6 @@ function advance(real) {
   rd.render(sc, cam);
 }
 function frame(now) { requestAnimationFrame(frame); const ms = now - prev; prev = now; if (ms > 26 && ms < 200) { if (++slowFrames > 50 && dpr > 1) { dpr = Math.max(1, dpr - .35); rd.setPixelRatio(dpr); resize(); slowFrames = 0; } } else if (slowFrames > 0) slowFrames -= .5; advance(Math.min(ms / 1000, .05)); }
-start(n); window.burnDown = { aim, get marks() { return soots; }, get W() { return W; }, get H() { return H; }, get pitch() { return pitch; }, get info() { return rd.info.render; }, set yaw(v) { yaw = yawTo = v; }, get S() { return S; }, get state() { return state; }, get stage() { return stage; }, start, tap, advance, cam };
+machineText(); start(n); window.burnDown = { aim, set machine(v) { saved.machine = v; }, get marks() { return soots; }, get W() { return W; }, get H() { return H; }, get pitch() { return pitch; }, get info() { return rd.info.render; }, set yaw(v) { yaw = yawTo = v; }, get S() { return S; }, get state() { return state; }, get stage() { return stage; }, start, tap, advance, cam };
 if (!manual) requestAnimationFrame(t => { prev = t; frame(t); });
 })();
