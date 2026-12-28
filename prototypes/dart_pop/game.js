@@ -116,10 +116,10 @@ function snd(k) { if (muted || !AC || AC.state !== 'running') return; const t = 
 const buzz = n => { try { navigator.vibrate?.(n); } catch { /* not supported */ } };
 
 /* ---------- game flow ---------- */
-let S, people = [], props = [], boxes = [], views = [], lvl = 0, state = 'play', combo = 0, shake = 0, slow = 0, revived = false, T0 = 0, endT = 0, done = {}, full = true, paused = false;
+let S, people = [], props = [], boxes = [], views = [], lvl = 0, state = 'play', combo = 0, shake = 0, slow = 0, revived = false, T0 = 0, endT = 0, done = {}, help = 'simple', paused = false;
 let aim = null, plan = null, planKey = null; // aim: { a: angle, no: cancelled }
-const KEY = 'dart_pop'; try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); lvl = cl(s.lvl | 0, 0, LEVELS.length - 1); done = s.done || {}; muted = !!s.muted; full = s.full !== false; } catch { /* storage blocked */ }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ lvl, done, muted, full })); } catch { /* storage blocked */ } };
+const HELP = { simple: 'simple', full: 'full', lane: 'lane only' }, KEY = 'dart_pop'; try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); lvl = cl(s.lvl | 0, 0, LEVELS.length - 1); done = s.done || {}; muted = !!s.muted; if (HELP[s.help]) help = s.help; } catch { /* storage blocked */ }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ lvl, done, muted, help })); } catch { /* storage blocked */ } };
 const hud = () => { $('lv').textContent = 'Level ' + (lvl + 1); $('dn').textContent = S.darts; $('dp').classList.toggle('low', S.darts < 2); $('dp').setAttribute('aria-label', S.darts + ' darts left'); };
 function big(t, stay) { const b = $('big'); b.textContent = t; b.className = ''; void b.offsetWidth; b.className = stay ? 'stay' : 'go'; }
 function load(i) {
@@ -165,8 +165,8 @@ C.addEventListener('pointerup', e => { if (e.pointerId !== pid) return; pid = nu
 C.addEventListener('pointercancel', () => { pid = null; aim = null; });
 C.addEventListener('contextmenu', e => e.preventDefault());
 $('again').onclick = () => { snd('click'); load(lvl); };
-const menu = o => { paused = o; $('menu').hidden = !o; if (!o) return; $('snd').textContent = 'Sound: ' + (muted ? 'off' : 'on'); $('help').textContent = 'Aim guide: ' + (full ? 'full' : 'lane only'); $('grid').innerHTML = LEVELS.map((_, i) => `<button data-i="${i}" class="${i === lvl ? 'cur' : done[i] ? 'done' : ''}">${i + 1}</button>`).join(''); };
-$('pause').onclick = () => menu(true); $('resume').onclick = () => menu(false); $('snd').onclick = () => { muted = !muted; save(); menu(true); }; $('help').onclick = () => { full = !full; save(); menu(true); };
+const menu = o => { paused = o; $('menu').hidden = !o; if (!o) return; $('snd').textContent = 'Sound: ' + (muted ? 'off' : 'on'); $('help').textContent = 'Aim guide: ' + HELP[help]; $('grid').innerHTML = LEVELS.map((_, i) => `<button data-i="${i}" class="${i === lvl ? 'cur' : done[i] ? 'done' : ''}">${i + 1}</button>`).join(''); };
+$('pause').onclick = () => menu(true); $('resume').onclick = () => menu(false); $('snd').onclick = () => { muted = !muted; save(); menu(true); }; $('help').onclick = () => { const k = Object.keys(HELP); help = k[(k.indexOf(help) + 1) % k.length]; save(); menu(true); };
 $('grid').onclick = e => { const i = e.target.dataset.i; if (i != null) { load(+i); menu(false); } };
 
 /* ---------- camera: high enough to see the gaps between feet, always the whole arena and the dart ---------- */
@@ -181,22 +181,24 @@ addEventListener('resize', fit);
 
 /* ---------- the aim preview ---------- */
 function drawGuide(t) {
+  const full = help === 'full', all = help !== 'lane'; // simple: the lane, who pops, and one arrow per balloon that gets pushed. full adds blast rings, landing spots and the order
   guide.begin(); marks.forEach(m => m.visible = false); if (!plan) return guide.end();
   const pops = new Map(plan.pops.map((p, i) => [p.id, i])), now = Sim.menLeft(S);
   // blast rings
-  for (const r of plan.rings) { const c = r.type === 'pop' ? 0xffb14a : r.type === 'glass' ? 0x8fe9ff : 0xff4b5f, one = { x: r.x, y: r.y }; guide.col(c, r.type === 'pop' ? .07 : .13).disc(one, r.r); guide.col(c, r.type === 'pop' ? .55 : .9).ring(one, r.r, .05, r.type === 'pop' ? 0 : 10); }
+  if (full) for (const r of plan.rings) { const c = r.type === 'pop' ? 0xffb14a : r.type === 'glass' ? 0x8fe9ff : 0xff4b5f, one = { x: r.x, y: r.y }; guide.col(c, r.type === 'pop' ? .07 : .13).disc(one, r.r); guide.col(c, r.type === 'pop' ? .55 : .9).ring(one, r.r, .05, r.type === 'pop' ? 0 : 10); }
   // the lane, with chevrons running along it
   const L = plan.lane; for (let i = 1; i < L.length; i++) { const [x0, y0] = L[i - 1], [x1, y1] = L[i], l = Math.hypot(x1 - x0, y1 - y0), dx = (x1 - x0) / l, dy = (y1 - y0) / l; guide.col(0xffffff, .22).line(x0, y0, x1, y1, .3); guide.col(0xffffff, .95).line(x0, y0, x1, y1, .07); for (let s = (t * 3) % 1.1 + (i === 1 ? .9 : 0); s < l - .1; s += 1.1) guide.arrow(x0 + dx * s, y0 + dy * s, dx, dy, .17); }
   const e = L[L.length - 1]; guide.col(0xffffff, .95).disc({ x: e[0], y: e[1] }, .15);
   // where everybody slides to
+  if (all && !full) for (const m of plan.moves) { const q = S.ents[m.id], d = Math.hypot(m.x - q.x, m.y - q.y); if (m.gone || d < .35) continue; const dx = (m.x - q.x) / d, dy = (m.y - q.y) / d; guide.col(0xffffff, .85).line(q.x, q.y, m.x - dx * .2, m.y - dy * .2, .08); guide.arrow(m.x - dx * .3, m.y - dy * .3, dx, dy, .3); }
   if (full) for (const m of plan.moves) { const q = S.ents[m.id], c = q.type === 'glass' ? 0x8fe9ff : COLOR[q.kind], p = m.path, dead = m.gone; guide.col(c, .95); for (let i = 1; i < p.length; i++) guide.line(p[i - 1][0], p[i - 1][1], p[i][0], p[i][1], .11);
     const g = { x: m.x, y: m.y, ax: q.ax, ay: q.ay, l: q.l }, r = plan.after.ents[m.id].r; guide.col(0x171335, .45).disc(g, r); guide.col(c, .62).disc(g, r); guide.col(dead ? 0xff3355 : 0xffffff, .95).ring(g, r, .06); if (dead) guide.col(0xffffff, 1).cross(m.x, m.y, .17, .1); }
   // foot rings of everybody who pops, and numbers above them
   let k = 0; const mark = (id, mat, s) => { const v = views[id], q = S.ents[id], m = marks[k++]; if (!m) return; m.material = mat; m.visible = true; m.scale.setScalar(s); m.position.set(q.x, (v.top || 1) + .34, -q.y); };
-  for (const [id, i] of pops) { if (!full && plan.pops[i].why !== 'dart') continue; const q = S.ents[id]; guide.col(0xff3355, .95).ring(q, q.r + .05, .1); mark(id, BADGE.n[Math.min(i, 15)], .56); }
+  for (const [id, i] of pops) { if (!all && plan.pops[i].why !== 'dart') continue; const q = S.ents[id]; guide.col(0xff3355, .95).ring(q, q.r + .05, .1); if (full) mark(id, BADGE.n[Math.min(i, 15)], .56); }
   for (const id of plan.shields) if (!pops.has(id)) mark(id, BADGE.sh, .56);
   guide.end();
-  const n = full ? plan.pops.length : plan.hits.filter(i => S.ents[i].type === 'man').length; $('aim').innerHTML = `<b>${n === now ? 'Clears the level!' : n ? n + (n > 1 ? ' pops' : ' pop') : 'No pops'}</b>Drag below the dart to cancel`; $('aim').className = '';
+  const n = all ? plan.pops.length : plan.hits.filter(i => S.ents[i].type === 'man').length; $('aim').innerHTML = `<b>${n === now ? 'Clears the level!' : n ? n + (n > 1 ? ' pops' : ' pop') : 'No pops'}</b>Drag below the dart to cancel`; $('aim').className = '';
 }
 function drawGround(t) {
   ground.begin(); for (const o of LEVELS[lvl].fly || []) ground.col(0xffd630, .3).ring({ x: o[0], y: o[1] }, o[2] + .03, .06, 20);
@@ -215,7 +217,7 @@ function tick(dt) {
   const ready = aim && !aim.no && state === 'play' && !Sim.busy(S) && S.darts > 0;
   if (ready) { const flyers = S.ents.some(e => e.orb && !e.state), key = aim.a.toFixed(5) + '|' + S.used; if (flyers || key !== planKey) { plan = Sim.predict(S, aim.a); planKey = key; } } else plan = planKey = null;
   drawGuide(T0); if (!plan) { if (aim && aim.no) { $('aim').innerHTML = '<b>Let go to cancel</b>Drag up to aim again'; $('aim').className = 'no'; } else $('aim').className = 'off'; } if (LEVELS[lvl].tip && !S.used && state === 'play') $('tip').className = aim ? 'off' : '';
-  drawGround(T0); const doomed = plan && new Set([...plan.pops.filter(p => full || p.why === 'dart').map(p => p.id), ...plan.hits]);
+  drawGround(T0); const doomed = plan && new Set([...plan.pops.filter(p => help !== 'lane' || p.why === 'dart').map(p => p.id), ...plan.hits]);
   for (const m of people) if (!m.gone) { m.update(dt, { aim: doomed?.has(m.e.id), taunt: state === 'lose', T: T0 }); if (m.moving > 2 && R() < dt * 30) puff.add(V(m.e.x + rr(-.2, .2), .08, -m.e.y + rr(-.2, .2)), V(0, .5, 0), 0x8d83dc, rr(.15, .28), .3, 0, 2); }
   for (const p of props) if (p.e.state < 2) p.update(dt, doomed?.has(p.e.id), T0);
   for (let i = loose.length; i--;) { const l = loose[i]; l.v.y -= (l.g === 2 ? l.v.y * 2 - 4 : l.g) * dt; l.o.position.addScaledVector(l.v, dt); l.o.rotation.z += l.w * dt; if (l.o.position.y < .08) { l.o.position.y = .08; l.v.y *= -.4; } if ((l.l -= dt) <= 0) { loose.splice(i, 1); l.end(); } }
