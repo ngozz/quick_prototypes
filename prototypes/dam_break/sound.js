@@ -25,7 +25,6 @@ const play = {
   fuse() { if (ok('f', .05)) noise(.5, 2500, 7000, .3, 'highpass'); },
   clang() { if (ok('c', .1)) { tone('triangle', 520, 480, .12, .2); tone('triangle', 790, 760, .1, .12); } },
   monster(n) { if (AC && on) { const f = 520 * Math.pow(2, [0, 2, 4, 7, 9][n % 5] / 12 + Math.min(2, Math.floor(n / 5)) * .4); tone('square', f * 1.5, f * .55, .2, .1); tone('triangle', f, f * 1.5, .14, .3, .03); noise(.5, 5200, 1800, .26, 'highpass'); } },
-  meter(u) { if (ok('m', .12)) tone('sine', 220 + u * 420, 240 + u * 460, .09, .12); },
   win() { if (AC && on) [0, 4, 7, 12, 16].forEach((s, i) => tone('triangle', 392 * Math.pow(2, s / 12), 392 * Math.pow(2, s / 12), .6, .28, i * .09)); },
   lose() { if (AC && on) [7, 3, 0].forEach((s, i) => tone('triangle', 262 * Math.pow(2, s / 12), 255 * Math.pow(2, s / 12), .4, .28, i * .16)); },
 };

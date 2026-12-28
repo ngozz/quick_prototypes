@@ -35,7 +35,7 @@ const LEVELS = [
     ##................##
     ##.....n....n..n..##
     ####################`) },
-  { name: 'Under pressure', m: 2, tip: 'Cracked walls need enough lava to burst', map: map(raw`
+  { name: 'Under pressure', m: 2, tip: 'Enough lava heats a cracked wall until it bursts', map: map(raw`
     ....................
     ##..........########
     ##~~~~~~~~~~b.....##

@@ -1,4 +1,4 @@
-/* Lava Break: scene, lava picture, effects, heat meters, input and game flow. The rules live in sim.js, the levels in levels.js. */
+/* Lava Break: scene, lava picture, effects, heating walls, input and game flow. The rules live in sim.js, the levels in levels.js. */
 (function () {
 'use strict';
 const T = THREE, D = Dam, LEVELS = DAM_LEVELS, snd = DamSound, sfx = snd.play, TL = D.CFG.TILE, $ = i => document.getElementById(i);
@@ -27,7 +27,18 @@ const lam = o => new T.MeshLambertMaterial(o), inst = (geo, mat, n, shadow = tru
 const soft = (pts, b = .035) => { const s = new T.Shape(pts.map(p => new T.Vector2(...p))); return new T.ExtrudeGeometry(s, { depth: 2 - b * 2, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 2, curveSegments: 1 }).translate(0, 0, -1 + b); }, h2 = TL / 2;
 const cube = soft([[-h2, -h2], [h2, -h2], [h2, h2], [-h2, h2]]), wedge = soft([[-h2, -h2], [h2, -h2], [h2, h2]], .01);
 const tiles = { '#': inst(cube, lam({ map: TEX['#'] }), 700), b: inst(cube, lam({ map: TEX.b }), 260), c: inst(cube, lam({ map: TEX.c }), 160), g: inst(cube, new T.MeshPhysicalMaterial({ color: 0xd6ecff, transparent: true, opacity: .32, roughness: .08, depthWrite: false }), 80, false), '/': inst(wedge, lam({}), 60), moss: inst(new T.BoxGeometry(TL, .1, 2.08), lam({}), 300) };
-const veins = inst(new T.ShapeGeometry(new T.Shape([[-h2, -h2], [h2, -h2], [h2, h2], [-h2, h2]].map(p => new T.Vector2(...p)))), new T.MeshBasicMaterial({ map: glowTex, transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false }), 160, false); veins.renderOrder = 6;
+const veinG = new T.PlaneGeometry(TL, TL), vHeat = new T.InstancedBufferAttribute(new Float32Array(160 * 4), 4).setUsage(T.DynamicDrawUsage); veinG.setAttribute('heat', vHeat);      // heat: how far through at the middle of the tile, how much it changes across and up, how close to bursting
+const veins = new T.InstancedMesh(veinG, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, uniforms: { map: { value: glowTex }, time: { value: 0 } }, vertexShader: `attribute vec4 heat;varying vec2 u,w;varying float t,b;void main(){u=uv;vec4 p=instanceMatrix*vec4(position,1.);w=p.xy;t=heat.x+dot(position.xy,heat.yz);b=heat.w;gl_Position=projectionMatrix*modelViewMatrix*p;}`, fragmentShader: `
+  uniform sampler2D map;uniform float time;varying vec2 u,w;varying float t,b;
+  float h(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+  void main(){ float k=t+(n(w*5.)-.5)*.34+(n(w*11.+time*.3)-.5)*.08;                      // above 0: the heat has come this far
+    float in_=smoothstep(-.02,.10,k),deep=clamp(k*1.1,0.,1.)*.75+b*.6,c=texture2D(map,u).r,open=smoothstep(.62-deep*.42-b*.16,.80-deep*.30-b*.1,c),halo=smoothstep(.04,.6,c);
+    float beat=.93+.07*sin(time*6.+w.x*3.);vec3 rock=mix(vec3(.30,.012,.006),vec3(.86,.075,.004),smoothstep(0.,.55,deep));rock=mix(rock,vec3(1.,.27,.012),smoothstep(.5,1.1,deep+b*.4));
+    vec3 vein=mix(vec3(1.,.30,.01),vec3(1.,.80,.25),smoothstep(.1,.8,deep));float edge=smoothstep(.0,.05,k)*smoothstep(.17,.05,k)*(1.-b);
+    vec3 col=rock*beat*(.86+.28*n(w*9.));col+=vec3(1.,.16,.01)*halo*(.18+deep*.4);col=mix(col,vein*(.95+b*.25),open);col+=vec3(1.,.40,.05)*edge*.55;
+    float al=in_*.94;gl_FragColor=vec4(col*al,al);
+    #include <colorspace_fragment>
+  }` }), 160); veins.frustumCulled = false; veins.count = 0; veins.renderOrder = 3; sc.add(veins);
 const BASE = { '#': C3(0x6656cf), b: C3(0x2aa7f0), c: C3(0xffdf9e), g: C3(0xffffff), '/': C3(0x6d58d6), moss: C3(0x2fd08c) }, EMBER = C3(0xff5a1c), SOOT = C3(0x2c1638), COAL = C3(0xc9500a);
 const wallTex = canvasTex(256, 256, (x, w) => { x.fillStyle = '#22103f'; x.fillRect(0, 0, w, w); for (let r = 0; r < 8; r++) for (let k = -1; k < 5; k++) { x.fillStyle = ['#3a2068', '#341c5e', '#402473'][(r * 3 + k + 5) % 3]; x.beginPath(); x.roundRect(k * 64 + (r % 2) * 32 + 2, r * 32 + 2, 60, 28, 5); x.fill(); } }); wallTex.wrapS = wallTex.wrapT = T.RepeatWrapping;
 const back = new T.Mesh(new T.PlaneGeometry(1, 1), lam({ map: wallTex })), cliff = [0, 1, 2].map(() => new T.Mesh(new T.BoxGeometry(1, 1, 2), lam({ color: 0x372a78 }))); back.receiveShadow = true; sc.add(back, ...cliff);
@@ -100,21 +111,18 @@ function drawLava() {
   lPos.needsUpdate = lSeed.needsUpdate = true; lGeo.setDrawRange(0, S.n); U.time.value = clock; rd.setClearColor(0, 0); rd.setRenderTarget(lRT); rd.clear(); rd.render(lScene, lCam); rd.setRenderTarget(bRT); rd.render(bScene, bCam); rd.setRenderTarget(null);
 }
 
-/* ---------- heat meters: how much lava a cracked wall has, out of what it takes to burst ---------- */
-let METERS = [];
-function makeMeters() {
-  for (const m of METERS) { sc.remove(m.mesh); m.tex.dispose(); m.mesh.material.dispose(); } METERS = [];
-  for (const g of S.groups) if (g.kind === 'c') { let x0 = 99, x1 = 0, y0 = 99, y1 = 0; for (const k of g.tiles) { const x = k % S.W, y = Math.floor(k / S.W); x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); }
-    const c = document.createElement('canvas'); c.width = 256; c.height = 84; const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; const mesh = new T.Mesh(new T.PlaneGeometry(2.16, .709), new T.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, toneMapped: false })); mesh.renderOrder = 8; mesh.position.set((x0 + x1) / 2 * TL, (y0 + y1) / 2 * TL, 1.2); sc.add(mesh); METERS.push({ g, c, tex, mesh, u: 0, seen: 0, pct: -1 }); }
+/* ---------- cracked walls: no meter, the wall shows it. Heat creeps through it from the side the lava is on, as far as the lava is enough.
+   When it has gone all the way through, the cracks open wide, the wall sags and drips, and it bursts ---------- */
+let WALLS = [];
+function makeWalls() {
+  WALLS = S.groups.map(g => { let x0 = 99, x1 = 0, y0 = 99, y1 = 0; for (const k of g.tiles) { const x = k % S.W, y = Math.floor(k / S.W); x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); } return { g, x0: x0 * TL, x1: x1 * TL, y0: y0 * TL, y1: y1 * TL, u: 0, dx: 0, dy: 1, q: 0 }; });
 }
-function drawMeters(dt) {
-  for (const m of METERS) { const g = m.g; if (g.gone) { m.mesh.visible = false; continue; } const real = g.load / g.need, over = g.dmg; m.u += (Math.min(1, real) - m.u) * Math.min(1, dt * 5); if (real >= 1) m.u = Math.max(m.u, .99); m.seen = cl(m.seen + (real > .03 ? dt * 5 : -dt * .5), 0, 1);
-    const pct = Math.round(m.u * 100), full = real >= 1, flash = full && Math.sin(clock * (14 + over * 16)) > 0; if (Math.floor(pct / 20) > Math.floor(Math.max(0, m.pct) / 20)) sfx.meter(m.u); m.mesh.visible = true; m.mesh.material.opacity = .82 + m.seen * .18; const s = .7 + m.seen * .3 + (full ? .1 + over * .16 + (flash ? .04 : 0) : 0); m.mesh.scale.set(s, s, 1);
-    if (pct === m.pct && !full && !m.wasFull) continue; m.pct = pct; m.wasFull = full; const x = m.c.getContext('2d'); x.clearRect(0, 0, 256, 84); x.fillStyle = '#1d0a33'; x.beginPath(); x.roundRect(4, 10, 248, 64, 32); x.fill();
-    if (full) { x.fillStyle = flash ? '#ffffff' : '#ffb02e'; x.beginPath(); x.roundRect(12, 18, 232, 48, 24); x.fill(); x.fillStyle = '#7a1200'; x.font = "400 40px 'Lilita One',sans-serif"; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('BURST!', 128, 44); }
-    else { x.fillStyle = '#4a2a78'; x.beginPath(); x.roundRect(12, 18, 232, 48, 24); x.fill(); if (pct > 1) { const gr = x.createLinearGradient(12, 0, 244, 0); gr.addColorStop(0, '#e8260e'); gr.addColorStop(.6, '#ff7a14'); gr.addColorStop(1, '#ffe05a'); x.fillStyle = gr; x.save(); x.beginPath(); x.roundRect(12, 18, 232, 48, 24); x.clip(); x.fillRect(12, 18, 232 * m.u, 48); x.fillStyle = '#ffffff50'; x.fillRect(12, 24, 232 * m.u, 8); x.restore(); }
-      x.fillStyle = '#ff9a1f'; x.strokeStyle = '#1d0a33'; x.lineWidth = 6; x.beginPath(); x.moveTo(42, 20); x.bezierCurveTo(66, 46, 58, 64, 42, 64); x.bezierCurveTo(26, 64, 18, 46, 42, 20); x.stroke(); x.fill(); if (pct > 0) { x.font = "400 40px 'Lilita One',sans-serif"; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 8; x.lineJoin = 'round'; x.strokeText(pct + '%', 146, 45); x.fillStyle = '#fff'; x.fillText(pct + '%', 146, 45); } }
-    m.tex.needsUpdate = true; }
+function heatWalls(dt) {
+  for (const w of WALLS) { const g = w.g; if (g.gone || g.kind !== 'c') continue; const real = Math.min(1, g.load / g.need); w.u += (real - w.u) * Math.min(1, dt * (real > w.u ? 4 : .9)); if (real >= 1) w.u = Math.max(w.u, .97);
+    if (g.load > 3) { let up = 0, dn = 0, lf = 0, rt = 0; for (const k of g.tiles) { up += count[k + S.W] || 0; dn += count[k - S.W] || 0; lf += count[k - 1] || 0; rt += count[k + 1] || 0; } const m = Math.max(up, dn, lf, rt); if (m > 2 && w.u < .5) { w.dx = m === lf ? -1 : m === rt ? 1 : 0; w.dy = w.dx ? 0 : m === up ? 1 : -1; } }      // which side the heat comes from
+    const q = Math.floor(w.u * 4); if (q > w.q && q < 4) sfx.crackle(); w.q = q; const cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2, hx = (w.x1 - w.x0) / 2, hy = (w.y1 - w.y0) / 2, far = () => w.dx ? [cx - w.dx * hx, cy + rr(-1, 1) * hy] : [cx + rr(-1, 1) * hx, cy - w.dy * hy];
+    if (w.u > .45 && R() < dt * (w.u - .3) * 9) { const [x, y] = far(); bit(x, y, rr(.7, 1.05), BASE.c, rr(-.4, .4), 0, rr(.05, .1)); }      // crumbs, then smoke, then drops of lava come out on the far side
+    if (w.u > .7 && R() < dt * 9) { const [x, y] = far(); puff(x, y, rr(.07, .16), pick(DUST), .5, .8, .6, 1.1); } if (g.dmg > 0 && R() < dt * (14 + g.dmg * 40)) { const [x, y] = far(); if (PUFF.length < 240) PUFF.push({ x, y, z: 1.08, vx: rr(-.5, .5) - w.dx * 1.4, vy: rr(-.6, .3), s: rr(.05, .12), c: pick(DROP), t: 0, d: rr(.4, .7), g: 11, drag: .2 }); } }
 }
 
 /* ---------- game state ---------- */
@@ -136,7 +144,7 @@ const spray = (x, y, v) => { if (PUFF.length < 260) { const a = rr(.3, 2.8), s =
 
 function start(i) {
   n = i; saved.at = i; save(); const L = LEVELS[i]; S = D.make(L, 1 + (R() * 1e6 | 0), on); state = 'play'; slow = 1; slowT = 0; shake = 0; waitT = 0; popped = 0; zoomTo = 1; tilesDirty = true; wreck = []; BIT.length = PUFF.length = GHOST.length = 0; warm = new Float32Array(S.W * S.H); count = new Uint8Array(S.W * S.H);
-  setLava(); makeMeters(); back.scale.set(S.w, S.h - TL, 1); back.position.set(S.w / 2, (S.h - TL) / 2, -1); wallTex.repeat.set(S.w / 4, S.h / 4);
+  setLava(); makeWalls(); back.scale.set(S.w, S.h - TL, 1); back.position.set(S.w / 2, (S.h - TL) / 2, -1); wallTex.repeat.set(S.w / 4, S.h / 4);
   cliff[0].scale.set(16, S.h + 6, 1); cliff[0].position.set(-8, S.h / 2 - 3.25, 0); cliff[1].scale.set(16, S.h + 6, 1); cliff[1].position.set(S.w + 8, S.h / 2 - 3.25, 0); cliff[2].scale.set(S.w, 14, 1); cliff[2].position.set(S.w / 2, -7, 0); sun.position.set(S.w / 2 - 4, S.h + 8, 15); sun.target.position.set(S.w / 2, S.h / 2, 0);
   $('mt').innerHTML = '<i></i>'.repeat(L.m); $('lv').innerHTML = `Level ${i + 1}<small>${L.name}</small>`; $('sheet').hidden = $('menu').hidden = true; $('foot').hidden = false; $('big').className = ''; tell(L.tip, 99); hud(); resize(); look.set(S.w / 2, midY, 0); zoom = 1;
 }
@@ -179,13 +187,14 @@ function heatTiles(dt) {                                                        
   for (let k = 0; k < warm.length; k++) { if (!S.map[k]) continue; const x = k % S.W, c = Math.max(x ? count[k - 1] : 0, x < S.W - 1 ? count[k + 1] : 0, count[k + S.W] || 0, count[k - S.W] || 0, count[k]), side = Math.max(x ? warm[k - 1] : 0, x < S.W - 1 ? warm[k + 1] : 0, warm[k + S.W] || 0, warm[k - S.W] || 0) * .62, to = c > 2 ? 1 : side > .08 ? side : 0; warm[k] += (to - warm[k]) * Math.min(1, dt * (to ? 1.6 : .35)); }
 }
 function drawTiles() {
-  tilesDirty = false; const k = { v: 0 }; for (const t in tiles) k[t] = 0; const put = (t, x, y, q, z = 0, s = 1) => { _m.compose(_v.set(x, y, z), q || _q.identity(), _s.set(s, s, 1)); tiles[t].setMatrixAt(k[t], _m); tiles[t].setColorAt(k[t]++, _c); }, load = S.groups.map(g => g.kind === 'c' ? Math.min(1, g.load / g.need) : 0);
+  tilesDirty = false; const k = { v: 0 }; for (const t in tiles) k[t] = 0; const put = (t, x, y, q, z = 0, s = 1) => { _m.compose(_v.set(x, y, z), q || _q.identity(), _s.set(s, s, 1)); tiles[t].setMatrixAt(k[t], _m); tiles[t].setColorAt(k[t]++, _c); };
   S.map.forEach((t, i) => { if (!t) return; const [x, y] = at(i), v = noise(i), w = warm[i];
     if (t === '#' || t === '/' || t === '\\') { _c.copy(BASE['#']).multiplyScalar(.93 + v * .13).lerp(COAL, w * w * .8); if (t === '#') put('#', x, y); else put('/', x, y, t === '/' ? null : _q.setFromAxisAngle(UP, Math.PI)); if (t === '#' && i + S.W < S.map.length && !S.map[i + S.W]) { _c.copy(BASE.moss).multiplyScalar(.88 + v * .22).lerp(SOOT, w * .85); put('moss', x, y + h2); } }
     else { const g = S.group[i] >= 0 ? S.groups[S.group[i]] : null; _c.copy(BASE[t]).multiplyScalar(t === 'g' ? 1 : .94 + v * .12); if (t === 'b') _c.lerp(SOOT, w * .16); if (t !== 'c') { put(t, x, y); return; }
-      const u = load[g.id], h = cl(u * .85 + g.dmg * .8 + w * u * .3, 0, 1.6), s = 1 + g.dmg * .05; _c.lerp(EMBER, cl(h * .55 - .08, 0, .8)); put('c', x, y, null, .03 + g.dmg * .12, s);
-      if (h > .02) { _m.compose(_v.set(x, y, 1.045 + g.dmg * .12), _q.identity(), _s.set(s, s, 1)); veins.setMatrixAt(k.v, _m); const p = h * (.9 + Math.sin(clock * 5 + v * 6) * .1); veins.setColorAt(k.v++, _c.setRGB(Math.min(1.6, p * 1.7), Math.min(1.3, p * p * .75), p * p * p * .3)); } } });      // cracks light up red, then orange, then yellow
-  for (const t in tiles) { tiles[t].count = k[t]; tiles[t].instanceMatrix.needsUpdate = true; if (tiles[t].instanceColor) tiles[t].instanceColor.needsUpdate = true; } done(veins, k.v, true);
+      const o = WALLS[g.id], d = g.dmg, cx = (o.x0 + o.x1) / 2, cy = (o.y0 + o.y1) / 2, hx = (o.x1 - o.x0) / 2, hy = (o.y1 - o.y0) / 2, bow = o.dx ? 1 - ((y - cy) / hy) ** 2 : 1 - ((x - cx) / hx) ** 2, push = bow * (d * d * .2 + d * .05), jit = d > .45 ? Math.sin(clock * 70 + i) * .012 * d : 0;
+      const px = x - o.dx * push + jit, py = y - o.dy * push, z = .02 + d * .1; _c.lerp(SOOT, o.u * .22); put('c', px, py, null, z, 1);                               // it bends away from the lava before it goes
+      if (o.u > .015) { const L = (o.dx ? hx : hy) * 2, far = o.dx ? (cx + o.dx * hx - x) * o.dx : (cy + o.dy * hy - y) * o.dy, full = o.u * 1.28 - .1 + d * .6; _m.makeTranslation(px, py, 1.012 + z); veins.setMatrixAt(k.v, _m); vHeat.array.set([full - far / L, o.dx / L, o.dy / L, Math.min(1, d)], k.v * 4); k.v++; } } });
+  for (const t in tiles) { tiles[t].count = k[t]; tiles[t].instanceMatrix.needsUpdate = true; if (tiles[t].instanceColor) tiles[t].instanceColor.needsUpdate = true; } veins.count = k.v; veins.instanceMatrix.needsUpdate = vHeat.needsUpdate = true; veins.material.uniforms.time.value = clock;
 }
 const done = (m, i, col) => { m.count = i; m.instanceMatrix.needsUpdate = true; if (col && m.instanceColor) m.instanceColor.needsUpdate = true; };
 function drawThings(dt) {
@@ -216,11 +225,11 @@ function advance(real) {
     if (tipT > 0 && (tipT -= real) <= 0) $('tip').classList.add('off'); snd.rush(.12 + S.fast * 1.4);
     if (state === 'play') { if (!S.left) { waitT += real; if (waitT > 1.1) won(); } else if (S.bombs < 1 && !D.busy(S)) { waitT += real; if (waitT > .3) lost(); } else waitT = 0; }
     else { if (state === 'won' && wreck.length) for (let k = 0; k < 2 && wreck.length; k++) if (R() < real * 45) D.breakTile(S, wreck.pop(), rr(-2, 2), rr(0, 3)); if (show > 0 && (show -= real) <= 0) { if (state === 'won') { const more = n < LEVELS.length - 1; sheet([more ? 'Next level' : 'Play from the start', () => start(more ? n + 1 : 0)], ['Again', () => start(n)]); } else sheet(['Try again', () => start(n)]); } }
-    heatTiles(dt); if (tilesDirty || ++tick % 3 === 0) drawTiles(); lavaFx(dt); drawThings(dt); drawMeters(real); camera(real); drawLava();
+    heatTiles(dt); heatWalls(dt); if (tilesDirty || ++tick % 2 === 0) drawTiles(); lavaFx(dt); drawThings(dt); camera(real); drawLava();
   }
   rd.render(sc, cam);
 }
 function frame(now) { requestAnimationFrame(frame); const ms = now - prev; prev = now; if (ms > 26 && ms < 200) { if (++slowFrames > 50 && dpr > 1) { dpr = Math.max(1, dpr - .35); resize(); slowFrames = 0; } } else if (slowFrames > 0) slowFrames -= .5; advance(Math.min(ms / 1000, .034)); }
-start(n); document.fonts?.ready.then(() => METERS.forEach(m => { m.pct = -1; })); window.damBreak = { get S() { return S; }, get state() { return state; }, start, tap, advance, cam };
+start(n); window.damBreak = { get S() { return S; }, get state() { return state; }, start, tap, advance, cam };
 if (!/[?&]manual/.test(location.search)) requestAnimationFrame(t => { prev = t; frame(t); });
 })();
