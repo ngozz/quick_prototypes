@@ -2,7 +2,7 @@
    To add one: create prototypes/<id>/ with index.html and cover.webp, then add a line here. */
 window.PROTOTYPES = [
   { id: 'dam_break', name: 'Lava Break', date: '2026-12-28', controls: 'Tap',
-    about: 'Bomb one hole and let the lava loose. It fries monsters, heats cracked walls until they burst, rolls boulders and sets off powder kegs. Five quick levels.' },
+    about: 'Bomb one hole and let the lava loose. It fries monsters, heats cracked walls until they burst, burns wood, opens gates and wakes volcanoes. Mind the water. Ten levels, the last one is hard.' },
   { id: 'burn_down', name: 'Burn Down', date: '2026-12-28', controls: 'Tap, drag to look around',
     about: 'Throw fireballs at the straw pillars and ropes that hold up ninja buildings, and watch them topple into each other. Gates, cranes, castles, ice pillars, balloons, water tanks and aimed fireworks in ten levels, some of them over three islands.' },
   { id: 'dart_pop', name: 'Dart Pop', date: '2026-12-28', controls: 'Hold and release',

@@ -2,7 +2,9 @@
    # rock, never breaks      b brick, breaks when hit      c cracked wall, also breaks when enough lava leans on it, all in one piece
    g glass, breaks when hit, all in one piece      / \ slopes      ~ lava      n monster      o boulder (the lower left of its 2 x 2 tiles)
    m powder keg, blows up when lava touches it      m: bombs
-   Every level is 20 letters wide and 28 rows high, which fills a phone screen. Run tools/check_levels.js after changing anything here. */
+   p planks, burn away when lava touches them      w water, turns lava to stone and is used up      f flying monster, flees upwards
+   x y heat switches, X Y the gates they open, once lava has touched the switch      v vent, erupts when lava or a bomb wakes it
+   20 letters wide and 28 rows high fills a phone screen. Bigger levels are shown smaller. Run tools/check_levels.js after changing anything here. */
 (function (root) {
 const raw = String.raw, map = s => s.trim().split('\n').map(r => r.trim());
 const LEVELS = [
@@ -151,7 +153,158 @@ const LEVELS = [
     ##................##
     ##.n..n.n.....n.n.##
     ####################`) },
+  { name: 'Dry wood', m: 2, tip: 'Wood burns away', map: map(raw`
+    ....................
+    ##................##
+    ##~~~~~~~~##......##
+    ##~~~~~~~~##......##
+    ##~~~~~~~~##......##
+    ##~~~~~~~~##......##
+    ##~~~~~~~~##......##
+    ##~~~~~~~~##..o...##
+    ##bbbbbbbb##pppppp##
+    ##bbbbbbbb##pppppp##
+    ##................##
+    ##................##
+    ##................##
+    ##...n.....n..n...##
+    ####pppppppppppp####
+    ####pppppppppppp####
+    ##................##
+    ##................##
+    ##................##
+    ##..n....n.....n..##
+    ###ppp####ccc#######
+    ###ppp####ccc#######
+    ##.......#........##
+    ##.......#........##
+    ##.......#........##
+    ##.......#........##
+    ##.n..n..#..n...n.##
+    ####################`) },
+  { name: 'Cold water', m: 4, tip: 'Water turns lava to stone', map: map(raw`
+    ....................
+    ##................##
+    ##~~~~~~~~~~~~~~~~##
+    ##~~~~~~~~~~~~~~~~##
+    ##~~~~~~~~~~~~~~~~##
+    ##~~~~~~~~~~~~~~~~##
+    ##~~~~~~~~~~~~~~~~##
+    ##bbbbbb####bbbbbb##
+    ##bbbbbb####bbbbbb##
+    ##......####......##
+    ##......####......##
+    ##......####......##
+    ##..n...####...n..##
+    ###ccc########bbb###
+    ###ccc########bbb###
+    ##................##
+    ##................##
+    ##...........n..n.##
+    ##wwwwwwww##########
+    ####cccc############
+    ####cccc############
+    ##................##
+    ##................##
+    ##................##
+    ##................##
+    ##................##
+    ##..n...n....n..n.##
+    ####################`) },
+  { name: 'Heat switch', m: 2, tip: 'Lava on a crystal opens its gate', map: map(raw`
+    ....................
+    ##................##
+    ##~~~~~~~~##~~~~~~##
+    ##~~~~~~~~##~~~~~~##
+    ##~~~~~~~~##~~~~~~##
+    ##~~~~~~~~##~~~~~~##
+    ##~~~~~~~~##~~~~~~##
+    ##bbbbbbbb##XXXXXX##
+    ##bbbbbbbb##XXXXXX##
+    ##........##......##
+    ##........##......##
+    ##........##......##
+    ##.n...n..##.n..n.##
+    ###ccc######ccc#####
+    ###ccc######ccc#####
+    ##........##......##
+    ##........##......##
+    ##....f...##......##
+    ##..n..n..x#..n.n.y#
+    ############YYY#####
+    ############YYY#####
+    ##................##
+    ##................##
+    ##................##
+    ##.n...n......n.n.##
+    ####################
+    ####################
+    ####################`) },
+  { name: 'Eruption', m: 3, tip: 'Vents wake up when lava touches them', map: map(raw`
+    ....................
+    ##................##
+    ####~~~~~##~~~~~####
+    ####~~~~~##~~~~~####
+    ####~~~~~##~~~~~####
+    ####~~~~~##~~~~~####
+    ####bbbb####bbbb####
+    ####bbbb####bbbb####
+    ##......./\.......##
+    ##......./##\.....##
+    ##.......####.....##
+    ##.n...n.####.n..n##
+    ##ccccc######ccccc##
+    ##ccccc######ccccc##
+    ##........##......##
+    ##...f....##..f...##
+    ##........##......##
+    ##........##......##
+    ##.n..v.n.##.nv.n.##
+    ####pp########pp####
+    ####pp########pp####
+    ##................##
+    ##................##
+    ##...f.......f....##
+    ##................##
+    ##................##
+    ##..n..v..n..v.n..##
+    ####################`) },
+  { name: 'The core', m: 4, tip: 'Everything you have learned', map: map(raw`
+    ........................
+    ##....................##
+    ##~~~~~~~~~~##~~~~~~~~##
+    ##~~~~~~~~~~##~~~~~~~~##
+    ##~~~~~~~~~~##~~~~~~~~##
+    ##~~~~~~~~~~##~~~~~~~~##
+    ##~~~~~~~~~~##~~~~~~~~##
+    ##bbbbbbbbbb##XXXXXXXX##
+    ##bbbbbbbbbb##XXXXXXXX##
+    ##..........##........##
+    ##..........##........##
+    ##..........##...f....##
+    ##..........##........##
+    ##.n..n...n.##.n..o...##
+    ###ccc###pppp####bbbb###
+    ###ccc###pppp####bbbb###
+    ##........##..........##
+    ##........##..........##
+    ##...f....##....f.....##
+    ##wwwwww..##..........##
+    ##wwwwww.x##.n.m..n...##
+    #####ccc########bbbb####
+    #####ccc########bbbb####
+    ##....................##
+    ##....................##
+    ##....................##
+    ##....................##
+    ##.n..n..v..##..v.n..y##
+    #########YYYYYY#########
+    #########YYYYYY#########
+    ##....................##
+    ##....................##
+    ##..n..n..n..n..n..n..##
+    ########################`) },
 ];
-for (const L of LEVELS) { if (L.map.length !== 28) throw Error(`${L.name} has ${L.map.length} rows`); for (const r of L.map) if (r.length !== 20) throw Error(`${L.name}: "${r}" is ${r.length} letters`); }
+for (const L of LEVELS) for (const r of L.map) if (r.length !== L.map[0].length) throw Error(`${L.name}: "${r}" is ${r.length} letters`);
 root.DAM_LEVELS = LEVELS; if (typeof module !== 'undefined' && module.exports) module.exports = LEVELS;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
