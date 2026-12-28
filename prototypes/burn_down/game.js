@@ -96,7 +96,7 @@ const propG = {
 };
 let propM = [];
 /* Balloons: striped, with four ropes down to the basket, which is one of the parts in sim.js */
-const AIR = [[0xff4b5f, 0xfff1dc], [0x2cc4e8, 0xfff1dc], [0xffb21c, 0x7446e6]].map(a => a.map(C3)), SHRED = [];
+const AIR = [[0xff4b5f, 0xfff1dc], [0x2cc4e8, 0xfff1dc], [0xffb21c, 0x7446e6]].map(a => a.map(C3)), SHRED = [], SCRAP = [0xe22c3a, 0xc61e2e, 0xff961a].map(C3);
 const balloonG = AIR.map(([a, b]) => { const g = new T.LatheGeometry([[0, -1.22], [.2, -1.2], [.3, -1.08], [.62, -.62], [.93, -.08], [1.0, .34], [.86, .78], [.5, 1.08], [0, 1.18]].map(p => new T.Vector2(...p)), 40), n = g.attributes.position.count, c = new Float32Array(n * 3), P = g.attributes.position; for (let i = 0; i < n; i++) { const u = Math.floor((Math.atan2(P.getZ(i), P.getX(i)) / Math.PI + 1) * 5 + .001) % 2, k = P.getY(i) < -1.05 ? C3(0x5a3340) : u ? b : a; c.set([k.r, k.g, k.b], i * 3); } g.setAttribute('color', new T.BufferAttribute(c, 3)); return g; });
 const ropeG = merge([-1, 1].flatMap(x => [-1, 1].map(z => { const g = new T.CylinderGeometry(.025, .025, 1.02, 5), o = new T.Object3D(); o.position.set(x * .42, -1.55, z * .42); o.quaternion.setFromUnitVectors(V(0, 1, 0), V(-x * .38, .95, -z * .38).normalize()); o.updateMatrix(); return [g.applyMatrix4(o.matrix), 0xe8d2a8]; }))), shreds = inst(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ side: T.DoubleSide }), 120);
 let AIRM = [];
@@ -109,7 +109,8 @@ const saved = JSON.parse(localStorage.getItem('burn_down') || '{"at":0,"best":{}
 let stone = [], S, n = cl(saved.at, 0, LEVELS.length - 1), state = 'play', slow = 1, slowT = 0, shake = 0, clock = 0, waitT = 0, yaw = 0, yawTo = 0, zoom = 1, look = V(0, 0, 0), focus = V(), popped = 0, dist = 30, midY = 3, show = 0, zoomIn = 1;
 const on = (k, a, b, c) => ({
   light(c2, p) { sfx.light(); for (let i = 0; i < 3; i++) flame(p.x, c2.y0 + rr(.1, .7), p.z, .3); for (let i = 0; i < 4; i++) spark(p.x, c2.y0 + .5, p.z, 3, HOT); },
-  land(q) { const st = q.cell && q.cell.k.burn === 0; for (let i = 0; i < 9; i++) spark(q.x, q.y, q.z, 4.5, HOT); for (let i = 0; i < (st ? 1 : 5); i++) flame(q.x + rr(-.2, .2), q.y, q.z + rr(-.2, .2), .3); if (q.y < .5 && !st) scorch(q.x, q.z, 1.1, .4); buzz(8); },
+  land(q) { const st = q.cell && q.cell.k.burn === 0; for (let i = 0; i < 9; i++) SHRED.push({ x: q.x, y: q.y, z: q.z, vx: rr(-3, 3), vy: rr(1, 4.5), vz: rr(-3, 3), a: R() * 6, w: rr(-9, 9), s: rr(.1, .2), c: SCRAP[i % 3], t: .8 });      // the rock bursts into scraps of cloth
+    for (let i = 0; i < 9; i++) spark(q.x, q.y, q.z, 4.5, HOT); for (let i = 0; i < (st ? 1 : 5); i++) flame(q.x + rr(-.2, .2), q.y, q.z + rr(-.2, .2), .3); if (q.y < .5 && !st) scorch(q.x, q.z, 1.1, .4); buzz(8); },
   fizz(q) { sfx.ash(); sooty(q); tell('Stone does not burn'); },
   post(c2, p) { for (let i = 0; i < 6; i++) spark(p.x, c2.y0 + c2.hy, p.z, 3.5, HOT); },
   crack(c2, up) { sfx.crack(); if (up > 1) shake = Math.max(shake, .1); for (let i = 0; i < 8; i++) smoke(c2.pos.x + rr(-1, 1) * c2.hx, c2.y0, c2.pos.z + rr(-1, 1) * c2.hz, .7, DUST, .3); },
@@ -190,21 +191,21 @@ function start(i, keep, st = 0, left = 0) {
   propM = S.props.filter(p => p.kind !== 'works').map(p => { const m = new T.Mesh(propG[p.kind], new T.MeshLambertMaterial({ vertexColors: true })); m.position.set(p.x, 0, p.z); m.rotation.y = p.turn = R() * 6; if (p.kind === 'tree') m.scale.setScalar(p.s * .9); m.castShadow = true; sc.add(m); return { m, p }; });
   for (const c of S.cells) if (c.load === 'b') { const m = new T.Mesh(propG.barrel, new T.MeshLambertMaterial({ vertexColors: true })); m.castShadow = true; sc.add(m); propM.push({ m, c }); }
   for (const m of AIRM) sc.remove(m); AIRM = S.balloons.map(b => { const g = new T.Group(), m = new T.Mesh(balloonG[b.i % 3], new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x402030, emissiveIntensity: .5 })); m.castShadow = true; g.add(m, new T.Mesh(ropeG, new T.MeshLambertMaterial({ vertexColors: true }))); sc.add(g); return g; }); SHRED.length = 0;
-  $('mt').innerHTML = '<i><svg viewBox="0 0 40 48"><use href="#fire"/></svg></i>'.repeat(Lv.m); $('mt').style.setProperty('--n', Lv.m); hud(); $('lv').innerHTML = `Level ${i + 1}<small>${Lv.name}</small>${all ? `<span class="isles" aria-label="Island ${st + 1} of ${all.length}">${all.map((q, j) => `<i class="${j < st ? 'done' : j === st ? 'now' : ''}"></i>`).join('')}</span>` : ''}`; $('sheet').hidden = true; $('menu').hidden = true; $('foot').hidden = false; $('big').className = ''; if (L.tip || !st) tell(L.tip || Lv.tip, st ? 4 : 99); else tell(`Island ${st + 1} of ${all.length}`, 2.5); coaching(); hud(); resize(); fit(true); if (intro > 0) zoom = 1.12;
+  hud(); $('lv').innerHTML = `Level ${i + 1}<small>${Lv.name}</small>${all ? `<span class="isles" aria-label="Island ${st + 1} of ${all.length}">${all.map((q, j) => `<i class="${j < st ? 'done' : j === st ? 'now' : ''}"></i>`).join('')}</span>` : ''}`; $('sheet').hidden = true; $('menu').hidden = true; $('foot').hidden = false; $('big').className = ''; if (L.tip || !st) tell(L.tip || Lv.tip, st ? 4 : 99); else tell(`Island ${st + 1} of ${all.length}`, 2.5); coaching(); hud(); resize(); fit(true); if (intro > 0) zoom = 1.12;
 }
 /* First time on level 2: nothing can be thrown until the island has been turned, as one pillar hides behind a wall */
 let coach = 0, turned = 0;
 function coaching() { coach = n === 1 && !saved.turned ? 1 : 0; turned = 0; $('coach').hidden = !coach; if (coach) { $('tip').classList.add('off'); tipT = 0; } }
 function turnedBy(d) { if (!coach) return; turned += Math.abs(d); if (turned < .95) return; coach = 0; saved.turned = 1; save(); $('coach').hidden = true; sfx.win(); tell('Now burn both golden pillars!', 5); }
 let tipT = 0; function tell(s, d = 2) { $('tip').textContent = s; $('tip').classList.remove('off'); tipT = d; }
-function hud(bump) { $('nn').textContent = S.left + ahead; [...$('mt').children].forEach((e, i) => e.classList.toggle('no', i >= S.matches)); if (bump) { const e = $('nin'); e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); } }
+function hud(bump) { $('nn').textContent = S.left + ahead; { const e = $('mt'), t = e.lastElementChild; if (t.textContent !== '' + S.matches) { t.textContent = S.matches; e.setAttribute('aria-label', `Shots left: ${S.matches}`); e.classList.toggle('low', S.matches < 2); e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); } } if (bump) { const e = $('nin'); e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); } }
 function big(a, b, lose) { const e = $('big'); e.innerHTML = `${a}<small>${b}</small>`; e.className = 'go' + (lose ? ' lose' : ''); }
 function sheet(...bs) { const e = $('sheet'); e.innerHTML = ''; bs.forEach(([t, f], i) => { const b = document.createElement('button'); b.className = 'btn' + (i ? ' alt' : ''); b.textContent = t; b.onclick = f; e.append(b); }); e.hidden = false; $('foot').hidden = true; }
 const plural = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
 /* Stars: three for the fewest fireballs it takes, two up to half of the spare ones */
 const starsFor = (u, L) => { const p = L.par || 1; return u <= p ? 3 : u <= p + Math.max(1, (L.m - p) / 2) ? 2 : 1; }, STAR = '<svg viewBox="0 0 24 24"><path d="M12 1.8l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.9l-6.4 3.5L7 14.3l-5.3-5 7.2-.9z"/></svg>', starRow = k => `<span class="stars">${[0, 1, 2].map(i => `<i class="${i < k ? 'on' : ''}">${STAR}</i>`).join('')}</span>`;
 function won() {
-  state = 'won'; show = 1.5; sfx.win(); const u = before + S.used, old = saved.best[n]; if (!old || u < old) saved.best[n] = u; save(); big(`Burned down!${starRow(starsFor(u, LEVELS[n]))}`, u === 1 ? 'With a single fireball!' : `With ${plural(u, 'fireball')}${old && u < old ? '. New best!' : ''}`);
+  state = 'won'; show = 1.5; sfx.win(); const u = before + S.used, old = saved.best[n]; if (!old || u < old) saved.best[n] = u; save(); big(`Burned down!${starRow(starsFor(u, LEVELS[n]))}`, u === 1 ? 'With a single shot!' : `With ${plural(u, 'shot')}${old && u < old ? '. New best!' : ''}`);
   S.cells.filter(c => c.st === 'stand' && B.burns(c) && !c.lit).forEach(c => { if (c.k.weak || c.y0 < .1 || R() < .2) B.later(S, rr(.1, 1.6), () => B.lightAll(S, c)); });
   for (let i = 0; i < 12; i++) B.later(S, i * .28 + rr(0, .2), () => { const a = yaw + rr(-1, 1), x = Math.sin(a) * -isle.r * rr(.5, 1.1), z = Math.cos(a) * -isle.r * rr(.7, 1.1); S.rockets.push({ a: V(x, -2, z), b: V(x + rr(-2, 2), rr(8, 12), z), t: 0, d: rr(.7, 1), up: 0, pos: V(x, -2, z), hue: i, sky: 1 }); sfx.whoosh(); });
 }
@@ -213,7 +214,7 @@ function travel() { state = 'fly'; fly = 0; sfx.fly(); if (tipT > 0) tipT = .1; 
 function flying(real) { fly += real; const e = Math.min(1, fly / 1.15); lift = 38 * e * e * e; if (e < 1) return; before += S.used; start(n, false, stage + 1, S.matches); lift = 30; }
 function lost() {                                                              // show plainly who is left and how close it was
   state = 'lost'; show = 1.3; sfx.lose(); const l = S.guys.filter(g => g.st === 'in' || g.st === 'ground'); focus.set(0, 0, 0); for (const g of l) focus.add(g.pos); focus.multiplyScalar(1 / Math.max(1, l.length)); if (l.length > 3) focus.copy(home);
-  const all = S.left + ahead; zoomIn = l.length && l.length < 4 ? .7 : 1; big(all < 5 ? 'So close!' : 'Out of fireballs', `${plural(all, 'ninja')} left`, true);
+  const all = S.left + ahead; zoomIn = l.length && l.length < 4 ? .7 : 1; big(all < 5 ? 'So close!' : 'Out of shots', `${plural(all, 'ninja')} left`, true);
 }
 
 /* ---------- camera ---------- */
@@ -260,7 +261,7 @@ function onStone(a, o, d) {
 }
 function tap(px, py) {
   if (state !== 'play' || !S.left) return; if (coach) { const e = $('coach'); e.classList.remove('nudge'); void e.offsetWidth; e.classList.add('nudge'); return; } const a = aim(px, py); if (!a) return; if (S.matches < 1) return;
-  a.from = V(((px / W) * 2 - 1) * .25, -1.02, .5).unproject(cam).sub(cam.position).normalize().multiplyScalar(dist * .4).add(cam.position); a.spin = rr(8, 14); B.throwAt(S, a); sfx.throw(); hud(); if (tipT > 2) tipT = .4; if (S.matches === 1) tell('Last fireball!', 1.6); else if (!S.matches) tell('No fireballs left. Hope for the best!', 2.5);
+  a.rock = true; B.throwAt(S, a); sfx.throw(); hud(); if (tipT > .05) tipT = .01; const left = S.matches; if (left < 2) B.later(S, B.CFG.FLY, () => { if (state === 'play' && S.matches === left) tell(left ? 'Last shot!' : 'No shots left. Hope for the best!', left ? 1.6 : 2.5); });      // not before the rock has flown past
 }
 const C = $('c');
 C.addEventListener('pointerdown', e => { snd.wake(); if (ptr) return; ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, drag: false }; try { C.setPointerCapture(e.pointerId); } catch { /* made by a test */ } });
@@ -316,6 +317,52 @@ function emit(dt) {                                                             
     at(_v.set(p.x, .8, p.z), .8); m.material.color.setScalar(cl(1 - age * .33, .12, 1)); for (let q = dt * 40; q > R(); q--) { const a = R() * 6.3, y = R(), d = (1 - y) * .7; flame(p.x + Math.cos(a) * d, .2 + y * (p.kind === 'tree' ? 2.3 * p.s : .9), p.z + Math.sin(a) * d, rr(.22, .42)); } }
   snd.burning(hot.reduce((a, h) => a + h[3], 0));
 }
+/* ---------- the trebuchet and its burning rocks ----------
+   It stands on its own bit of rock at the bottom of the screen and goes where the camera goes. A tap swings the arm (SWING seconds), then the rock flies the rest of CFG.FLY */
+const SWING = .17, REST = 2.05, UPTO = -.1, PIVOT = 1.5, ARM = 1.8, ROCK = .42;
+const beam = (a, b, w, c) => { const d = b.clone().sub(a), m = new T.Matrix4().compose(a.clone().add(b).multiplyScalar(.5), new T.Quaternion().setFromUnitVectors(UP, d.clone().normalize()), V(w, d.length(), w)); return [m, c]; };
+const block = (x, y, z, w, h, d, c) => [new T.Matrix4().compose(V(x, y, z), new T.Quaternion(), V(w, h, d)), c];
+const FRAME = [-1, 1].flatMap(s => [block(s * .58, .11, 0, .24, .22, 2.1, 'dark'), beam(V(s * .58, .15, .72), V(s * .58, PIVOT + .06, .02), .19, 'wood'), beam(V(s * .58, .15, -.72), V(s * .58, PIVOT + .06, -.02), .19, 'wood')]).concat([block(0, .13, -.78, 1.3, .17, .2, 'dark'), block(0, PIVOT, 0, 1.5, .17, .17, 'dark')]);
+const LEVER = [block(0, (ARM - .8) / 2, 0, .19, ARM + .8, .19, 'wood'), block(0, -.82, 0, .74, .6, .6, 'stone'), block(0, -.82, 0, .78, .15, .64, 'red')];      // y goes along the arm: the bowl is up, the weight is down
+const treM = inst(softBox(), softMat, 16), treRoot = new T.Group(), treArm = new T.Group(); { const n = FRAME.length + LEVER.length, ex = new Float32Array(64); [...FRAME, ...LEVER].forEach(([, c], i) => { ex.set([c === 'stone' ? 1 : c === 'red' ? 3 : 0, 0, .05, i * .13 % 1], i * 4); treM.setColorAt(i, COL[c]); }); treM.geometry.setAttribute('ex', new T.InstancedBufferAttribute(ex, 4)); treM.count = n; }
+{ const pad = new T.Mesh(merge([[new T.CylinderGeometry(1.6, 1.57, .16, 40).translate(0, -.08, 0), 0x3b9496], [new T.CylinderGeometry(1.57, 1.52, .16, 40).translate(0, -.24, 0), 0x1b6a6c], [new T.CylinderGeometry(1.48, .9, 1.6, 40).translate(0, -1.1, 0), 0x251650]]), new T.MeshLambertMaterial({ vertexColors: true })), bowl = new T.Mesh(new T.LatheGeometry([[0, -.34], [.26, -.3], [.44, -.13], [.5, .06], [.43, .06], [.37, -.08], [.22, -.2], [0, -.23]].map(p => new T.Vector2(...p)), 24).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: 0x9a5c34, side: T.DoubleSide })); bowl.position.set(0, ARM, -.12); treArm.position.y = PIVOT; treArm.add(bowl); treRoot.add(pad, treArm); sc.add(treRoot); }
+/* The rock: a ball of red and orange sackcloth, sewn together with thick rope */
+const rockM = (() => {
+  const w = 512, h = 256, tex = canvasTex(w, h, x => { const im = x.createImageData(w, h), D = im.data, C = [[250, 134, 14], [206, 30, 44], [172, 18, 34]]; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const th = (j + .5) / h * Math.PI, ph = i / w * Math.PI * 2, y = Math.cos(th), px = -Math.cos(ph) * Math.sin(th), a = (Math.atan2(y, px) / Math.PI / 2 + 1.25) % 1, c = C[a * 3 | 0], q = i * .19635 * 1.5, r = j * .3927, k = .56 + .5 * Math.pow(Math.abs(((Math.floor(i / 6) + Math.floor(j / 6)) % 2 ? Math.sin(i / 6 * Math.PI) : Math.sin(j / 6 * Math.PI))), .7), o = (j * w + i) * 4; D[o] = Math.min(255, c[0] * k); D[o + 1] = c[1] * k; D[o + 2] = c[2] * k; D[o + 3] = 255; } x.putImageData(im, 0, 0); });
+  const ball = new T.MeshLambertMaterial({ map: tex, emissiveMap: tex, emissive: 0xff7040, emissiveIntensity: .2 }), rope = [], o = new T.Object3D(); for (let s = 0; s < 3; s++) { const b = (s / 3 - .25) * Math.PI * 2; for (let k = 0; k < 13; k++) { const a = .13 + k * .235, p = V(Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)), d = V(Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), -Math.sin(a)); o.position.copy(p); o.quaternion.setFromUnitVectors(UP, d); o.updateMatrix(); rope.push([new T.CapsuleGeometry(.075, .1, 3, 8).applyMatrix4(o.matrix), 0xf0c288]); } }
+  const g = new T.SphereGeometry(1, 28, 20), rg = merge(rope), rm = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x7a4a20, emissiveIntensity: .6 }); return Array.from({ length: 5 }, () => { const m = new T.Group(); m.add(new T.Mesh(g, ball), new T.Mesh(rg, rm)); m.visible = false; sc.add(m); return m; });
+})();
+/* Its fire: one flat picture behind the ball with the tail, one in front with the tongues that lick over it. at: middle and size, to: which way the tail goes on the screen, tail length, random number, front or back */
+const fireG = new T.InstancedBufferGeometry(); { const g = new T.PlaneGeometry(4, 5.4).translate(0, 1.2, 0); fireG.index = g.index; fireG.setAttribute('position', g.attributes.position); fireG.setAttribute('at', new T.InstancedBufferAttribute(new Float32Array(40), 4).setUsage(T.DynamicDrawUsage)); fireG.setAttribute('to', new T.InstancedBufferAttribute(new Float32Array(40), 4).setUsage(T.DynamicDrawUsage)); fireG.instanceCount = 0; }
+const fireM = new T.Mesh(fireG, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { time: LOOK.time },
+  vertexShader: 'attribute vec4 at,to;varying vec2 p;varying vec3 k;void main(){p=position.xy;k=vec3(to.z,abs(to.w),step(0.,to.w));vec4 v=viewMatrix*vec4(at.xyz,1.);v.xy+=(p.y*to.xy+p.x*vec2(to.y,-to.x))*at.w;v.xyz*=1.-(k.z>.5?1.05:-.2)*at.w/length(v.xyz);gl_Position=projectionMatrix*v;}',
+  fragmentShader: `uniform float time;varying vec2 p;varying vec3 k;
+float h(vec2 a){return fract(sin(dot(a,vec2(127.1,311.7)))*43758.5);}float n(vec2 a){vec2 i=floor(a),f=fract(a);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+void main(){float t=time,r=length(p),e=k.y*40.,d,m,c;
+if(k.z<.5){float s=max(0.,p.y)/k.x,x=p.x-(n(vec2(p.y*1.1-t*4.,e))-.5)*1.7*s,w=1.13*pow(max(0.,1.-s),.55);d=p.y<0.?1.-r/1.13:1.-abs(x)/max(w,.001);if(s>=1.)d=-1.;float a=atan(p.x,-p.y),b=a-(r-1.)*.9*sign(a),g=n(vec2(b*2.6+e*3.,t*2.3)),o=(1.1+1.1*g*g*smoothstep(1.,2.3,abs(a))*min(1.,k.x*.4)-r)*.8;d-=smoothstep(.12,.9,s)*.85*n(vec2(p.x*2.3+e,p.y*1.2-t*5.));d=max(d,o);m=smoothstep(0.,.05,d);c=smoothstep(.02,.16,d)-smoothstep(.3,.75,d)*.55*smoothstep(.1,.5,s)-s*.45;}
+else{float a=atan(p.x,-p.y),b=a-(1.-r)*1.7*clamp(a*1.6,-1.,1.),g=n(vec2(b*2.4+e,t*1.7)),q=1.04-(.02+k.y*.0+.95*g*g*g*smoothstep(2.7,.9,abs(a)))*min(1.,k.x*.36);d=min(r-q,1.16-r);m=smoothstep(0.,.045,d);c=smoothstep(.0,.3,r-q)*.95+.12;}
+if(m<.02)discard;gl_FragColor=vec4(mix(vec3(1.,.33,.015),mix(vec3(1.,.6,.02),vec3(1.,.84,.16),smoothstep(.45,1.,c)),smoothstep(0.,.45,c)),m);
+#include <colorspace_fragment>
+}` })); fireM.frustumCulled = false; fireM.renderOrder = 4; sc.add(fireM);
+const arm = { v: 0, from: 0, cur: null, since: 9, load: 1, yaw: 0, hide: 0 };
+function drawShots(dt, real) {
+  /* where it stands: always the same place and size on the screen. It sinks out of the picture when buttons or the turning lesson need the room */
+  const away = coach || state === 'won' || state === 'lost' ? 1 : 0, D = Math.min(26, dist * zoom * .5), s = D / 33, t = Math.tan(cam.fov * Math.PI / 360); arm.hide += (away - arm.hide) * Math.min(1, real * 6); treRoot.visible = treM.visible = arm.hide < .97;
+  treRoot.position.set(0, (-.86 - arm.hide * .5) * t * D, -D).applyQuaternion(cam.quaternion).add(cam.position); treRoot.scale.setScalar(s);
+  const cur = S.throws.reduce((a, q) => q.rock && B.CFG.FLY - q.t < SWING ? q : a, null); let k = 0, n = 0; const old = arm.v;
+  if (cur) { if (cur !== arm.cur) { arm.cur = cur; arm.from = arm.v; } const u = cl((B.CFG.FLY - cur.t) / SWING, 0, 1); arm.v = arm.from < .4 ? arm.from + (1 - arm.from) * u * u : u < .45 ? arm.from + (.35 - arm.from) * u / .45 : .35 + .65 * ((u - .45) / .55) ** 2; arm.since = 0; arm.load = 1; _v.set(cur.x, cur.y, cur.z).project(cam); arm.yaw += (cl(-_v.x * .5, -.4, .4) - arm.yaw) * Math.min(1, dt * 22); }
+  else { arm.since += dt; if (arm.since < .2) arm.v = 1 + Math.sin(arm.since * 32) * Math.exp(-arm.since * 14) * .09; else arm.v += (0 - arm.v) * (1 - Math.exp(-dt * 8)); if (arm.since < .34) arm.load = 0; else if (S.matches > 0) arm.load = Math.min(1, arm.load + dt * 6); else arm.load = 0; if (arm.since > .5) arm.yaw *= Math.exp(-dt * 5); }
+  treRoot.rotation.y = yaw + arm.yaw; treArm.rotation.x = REST + (UPTO - REST) * arm.v; treRoot.updateMatrixWorld(); let i = 0; for (const [m] of FRAME) treM.setMatrixAt(i++, _m.multiplyMatrices(treRoot.matrixWorld, m)); for (const [m] of LEVER) treM.setMatrixAt(i++, _m.multiplyMatrices(treArm.matrixWorld, m)); treM.instanceMatrix.needsUpdate = true;
+  const held = V(0, ARM, -.34).applyMatrix4(treArm.matrixWorld), right = V().setFromMatrixColumn(cam.matrixWorld, 0), up = V().setFromMatrixColumn(cam.matrixWorld, 1), A = fireG.attributes;
+  const put = (p, r, tail, len, spin, seed) => { if (k >= rockM.length) return; const m = rockM[k++]; m.visible = true; m.position.copy(p); m.scale.setScalar(r); m.quaternion.copy(cam.quaternion).multiply(_q2.setFromAxisAngle(_s.set(0, 0, 1), 1.3)).multiply(_q.setFromAxisAngle(_s.set(.3, .9, .1).normalize(), spin)); let x = tail.dot(right), y = tail.dot(up); const l = Math.hypot(x, y); if (l < .001) { x = 0; y = 1; } else { x /= l; y /= l; } for (const f of [-1, 1]) { A.at.array.set([p.x, p.y, p.z, r], n * 4); A.to.array.set([x, y, len, f * seed], n++ * 4); } glow.put(p.x, p.y, p.z, r * 6, 1, .36, .07, .3); };
+  if (arm.load > 0 && treRoot.visible) put(held, ROCK * s * arm.load, UP, 1.75, .5, .31);
+  for (const a of S.throws) if (a.rock) {
+    const age = B.CFG.FLY - a.t; if (age < SWING) { if (a !== cur) a.from ||= held.clone(); continue; } if (!a.from) { a.from = held.clone(); a.seed = rr(.1, .9); for (let q = 0; q < 6; q++) spark(held.x, held.y, held.z, 2.4, HOT, .09, .4, 5); }
+    const u = cl((age - SWING) / (B.CFG.FLY - SWING), 0, 1), at = (v, o) => { o.copy(a.from).lerp(_s.set(a.x, a.y, a.z), v); o.y += Math.sin(v * Math.PI) * 1.5; return o; }, p = at(u, V()), tail = at(Math.max(0, u - .06), V()).sub(p); if (u < .07) tail.set(0, -1, 0);
+    put(p, ROCK * (s + (1.08 - s) * u), tail, 3.3, .5 - u * 5, a.seed || .5); if (R() < dt * 40) spark(p.x, p.y, p.z, 1.1, HOT, .08, .4, 3);
+  }
+  for (let j = k; j < rockM.length; j++) rockM[j].visible = false; fireG.instanceCount = n; fireM.visible = n > 0; A.at.needsUpdate = A.to.needsUpdate = true;
+}
 /* The firework drums: rockets stand in their places until they fly, the drum kicks back at every shot, then stays behind, black and smoking */
 function drawWorks(dt) {
   let d = 0, k = 0; const p = V(), q = new T.Quaternion(), dir = V();
@@ -342,12 +389,7 @@ function drawFx(dt, real) {
   S.balloons.forEach((b, j) => { const m = AIRM[j]; m.visible = !b.gone; if (b.gone) return; m.position.copy(b.up); m.quaternion.copy(b.c.q); _v.set(0, -1.25, 0).applyQuaternion(b.c.q).add(b.up); if (Math.sin(clock * 1.1 + j * 2) > .1 && R() < dt * 26) { flame(_v.x, _v.y - .1, _v.z, rr(.12, .2), .7); FL[FL.length - 1].d = .25; } });      // the burner hisses now and then
   for (let j = SHRED.length; j--;) { const f = SHRED[j]; f.t += dt; if (f.t > 2.6) { SHRED.splice(j, 1); continue; } const q2 = Math.exp(-dt * 1.8); f.vx *= q2; f.vz *= q2; f.vy = Math.max(-2.4, f.vy - 7 * dt); f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; f.a += f.w * dt; }
   SHRED.slice(0, 120).forEach((f, j) => { const u = f.s * cl((2.6 - f.t) * 2, 0, 1); _m.compose(_v.set(f.x, f.y, f.z), _q.setFromAxisAngle(_r.set(.6, .5, .62), f.a), _s.set(u, u * .7, 1)); shreds.setMatrixAt(j, _m); shreds.setColorAt(j, f.c); }); shreds.count = Math.min(120, SHRED.length); shreds.instanceMatrix.needsUpdate = shreds.instanceColor.needsUpdate = true;
-  for (const a of S.throws) if (a.from) {                                         // the fireball: a white-hot core, a flame streaming behind it, a few sparks. About the same size on the screen all the way
-    const u = 1 - a.t / B.CFG.FLY, at = (v, o) => { o.copy(a.from).lerp(_s.set(a.x, a.y, a.z), v); o.y += Math.sin(v * Math.PI) * 1.3; return o; }, p = at(u, V()), near = V().copy(cam.position).sub(p), k = .26 * (.35 + .65 * near.length() / dist); near.normalize();
-    const tail = at(Math.max(0, u - .06), V()).sub(at(u + .01, V())); tail.addScaledVector(near, -tail.dot(near) * .92); if (tail.lengthSq() < 1e-6) tail.copy(UP); tail.normalize(); const q = V();      // which way the flame streams, turned so that it shows
-    const put = (d, r, l, c, cr, cg, cb) => { if (i >= 620) return; _m.compose(q.copy(p).addScaledVector(tail, d * k).addScaledVector(near, c * k), _q.setFromUnitVectors(UP, tail), _s.set(r * k, l * k, r * k)); flames.setMatrixAt(i, _m); flames.setColorAt(i++, _c.setRGB(cr, cg, cb)); }, f = Math.sin(clock * 45) * .14;
-    put(.25, 1.12, 1.35 + f, -1, .86, .1, .01); put(.12, .9, 1.02 - f, 0, 1, .4, .03); put(-.05, .62, .66, .8, 1, .86, .42);
-    if (R() < dt * 55) { flame(p.x + tail.x * k * 1.6, p.y + tail.y * k * 1.6, p.z + tail.z * k * 1.6, k * rr(.35, .6), .4); FL[FL.length - 1].d = rr(.16, .26); } if (R() < dt * 45) spark(p.x, p.y, p.z, 1.1, HOT, .07, .35, 3); glow.put(p.x, p.y, p.z, k * 6, 1.4, .55, .14, .5); }
+  drawShots(dt, real);
   flames.count = i; flames.instanceMatrix.needsUpdate = true; flames.instanceColor.needsUpdate = true;
   for (let j = ash.length; j--;) { const f = ash[j]; f.t += dt / f.d; if (f.t >= 1) { ash[j] = ash[ash.length - 1]; ash.pop(); continue; } f.vy += (-1.1 - f.vy) * Math.min(1, dt * 2.6); const k2 = Math.exp(-dt * 2.2); f.vx *= k2; f.vz *= k2; f.x += (f.vx + Math.sin(clock * 5 + f.a) * .35) * dt; f.y += f.vy * dt; f.z += f.vz * dt; haze.put(f.x, f.y, f.z, f.s * 1.5, .02, .015, .03, .95 * (1 - f.t * f.t)); }
   glow.end(); haze.end();

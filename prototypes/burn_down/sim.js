@@ -21,7 +21,7 @@ const CFG = {
   CLIMB: .45,        // seconds for fire to climb to the part above
   SIDE: 1.1,         // seconds for fire to reach the next corner of a room
   HOP: 1.5,          // a ninja jumps off after this long in a burning room
-  FLY: .36,          // how long a fireball is in the air
+  FLY: .56,          // from the tap until the burning rock hits: the trebuchet swings, then it flies
   BOOM: 2.7,         // reach of a powder barrel
   MELT: .55,         // how much of an ice pillar one fireball melts. 1 is all of it
   WET: 3.4,          // reach of the water from a tank, and WETFOR: seconds until what got wet can burn again
