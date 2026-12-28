@@ -68,18 +68,19 @@ const propG = {
 let propM = []; const match = new T.Mesh(merge([[new T.BoxGeometry(.09, .75, .09), 0xe9c48d], [ball(.1, 0, .4, 0, 1, 1.3, 1, 8), 0xff5a3c]]), new T.MeshLambertMaterial({ vertexColors: true })); const matchM = [0, 1, 2, 3, 4, 5].map(() => { const m = match.clone(); m.visible = false; sc.add(m); return m; });
 
 /* ---------- game state ---------- */
-const PAL = { wood: 0xd39a5e, dark: 0x9a6238, floor: 0xbd8450, stone: 0x8d95b8, red: 0xe5483f, teal: 0x22b3a6, plum: 0x9a5be0 }, COL = {}; for (const k in PAL) COL[k] = C3(PAL[k]); const CHAR = C3(0x201820);
+const PAL = { wood: 0xd39a5e, dark: 0x9a6238, floor: 0xbd8450, stone: 0xbdb2a0, brick: 0xa08d80, straw: 0xf5c02e, band: 0xe23b32, red: 0xe5483f, teal: 0x22b3a6, plum: 0x9a5be0 }, COL = {}; for (const k in PAL) COL[k] = C3(PAL[k]); const CHAR = C3(0x201820);
 const saved = JSON.parse(localStorage.getItem('burn_down') || '{"at":0,"best":{}}'), save = () => localStorage.setItem('burn_down', JSON.stringify(saved));
-let S, n = cl(saved.at, 0, LEVELS.length - 1), state = 'play', slow = 1, slowT = 0, shake = 0, clock = 0, waitT = 0, yaw = 0, yawTo = 0, zoom = 1, look = V(0, 0, 0), focus = V(), popped = 0, dist = 30, midY = 3, show = 0, fresh = true;
-const pan = V();
+let S, n = cl(saved.at, 0, LEVELS.length - 1), state = 'play', slow = 1, slowT = 0, shake = 0, clock = 0, waitT = 0, yaw = 0, yawTo = 0, zoom = 1, look = V(0, 0, 0), focus = V(), popped = 0, dist = 30, midY = 3, show = 0, zoomIn = 1;
 const on = (k, a, b, c) => ({
   light(c2, p) { sfx.light(); for (let i = 0; i < 3; i++) flame(p.x, c2.y0 + rr(.1, .7), p.z, .3); for (let i = 0; i < 4; i++) spark(p.x, c2.y0 + .5, p.z, 3, HOT); },
   land(q) { for (let i = 0; i < 9; i++) spark(q.x, q.y, q.z, 4.5, HOT); for (let i = 0; i < 5; i++) flame(q.x + rr(-.2, .2), q.y, q.z + rr(-.2, .2), .3); if (q.y < .5) scorch(q.x, q.z, 1.1, .4); buzz(8); },
   fizz(q) { for (let i = 0; i < 6; i++) smoke(q.x, q.y, q.z, .5, DUST, .5); tell('Stone does not burn'); },
-  crack(c2, up) { sfx.crack(); shake = Math.max(shake, .12 + up * .04); for (let i = 0; i < 10; i++) smoke(c2.pos.x + rr(-1, 1), c2.pos.y + rr(-.6, .6), c2.pos.z + rr(-1, 1), .8, DUST, .3); },
-  hit(t, f) { shake = Math.max(shake, .35); sfx.crash(.6); for (let i = 0; i < 14; i++) { spark(t.x, f * 1.5 + .8, t.z, 7, HOT); smoke(t.x + rr(-1, 1), f * 1.5 + rr(0, 1.4), t.z + rr(-1, 1), .9, DUST, .4); } buzz(20); },
-  crash(p, sp, hot) { const u = cl(sp / 14, .2, 1); shake = Math.max(shake, .15 + u * .4); sfx.crash(u); scorch(p.x, p.z, 1.9, hot ? .5 : .2); buzz(15 + u * 25 | 0);
-    for (let i = 0; i < 9 + u * 9; i++) smoke(p.x + rr(-.8, .8), rr(.1, .8), p.z + rr(-.8, .8), rr(.9, 1.7), DUST, .42, 1, 1.5, 2.6); if (hot) for (let i = 0; i < 16; i++) spark(p.x, .5, p.z, 5 + u * 6, HOT); },
+  post(c2, p) { for (let i = 0; i < 6; i++) spark(p.x, c2.y0 + c2.hy, p.z, 3.5, HOT); },
+  crack(c2, up) { sfx.crack(); if (up > 1) shake = Math.max(shake, .1); for (let i = 0; i < 8; i++) smoke(c2.pos.x + rr(-1, 1) * c2.hx, c2.y0, c2.pos.z + rr(-1, 1) * c2.hz, .7, DUST, .3); },
+  slam(q, u) { sfx.crash(.5 * u); shake = Math.max(shake, .35 * u); buzz(18); for (let i = 0; i < 12; i++) smoke(q.x + rr(-1, 1), q.y + rr(0, .4), q.z + rr(-1, 1), .8, DUST, .4, .8, 1.2, 2); for (let i = 0; i < 8; i++) spark(q.x, q.y + .2, q.z, 5, HOT); },
+  hit(e) { shake = Math.max(shake, .4); sfx.crash(.7); for (let i = 0; i < 14; i++) { spark(e.pos.x, e.pos.y, e.pos.z, 7, HOT); smoke(e.pos.x + rr(-1, 1) * e.hx, e.pos.y + rr(-.7, .7), e.pos.z + rr(-1, 1) * e.hz, .9, DUST, .4); } buzz(20); },
+  crash(p, sp, hot, big = 1) { const u = cl(sp / 13 * (.6 + big * .3), .2, 1); shake = Math.max(shake, .15 + u * .45); sfx.crash(u); scorch(p.x, p.z, 1 + big * .8, hot ? .5 : .2); buzz(15 + u * 25 | 0);
+    for (let i = 0; i < 9 + u * 11; i++) smoke(p.x + rr(-1, 1) * big, rr(.1, .8), p.z + rr(-1, 1) * big, rr(.9, 1.8), DUST, .42, 1, 1.5, 2.8); if (hot) for (let i = 0; i < 16; i++) spark(p.x, .5, p.z, 5 + u * 6, HOT); },
   boom(p) { shake = 1; sfx.boom(); buzz(60); flash.push({ x: p.x, y: p.y, z: p.z, t: 0 }); scorch(p.x, p.z, 3, .75); for (let i = 0; i < 34; i++) { const a = R() * 6.3, d = R() * 1.2; flame(p.x + Math.cos(a) * d, p.y + rr(-.2, 1.2), p.z + Math.sin(a) * d, rr(.5, 1), 3.4); } for (let i = 0; i < 46; i++) spark(p.x, p.y, p.z, 13, HOT, .17, 1.1); for (let i = 0; i < 16; i++) smoke(p.x + rr(-1, 1), p.y + rr(0, 1), p.z + rr(-1, 1), rr(1.6, 2.6), SOOT, .55, 2.4, 2, 2); },
   whoosh() { sfx.whoosh(); }, rocket() { sfx.whoosh(); },
   burst(r) { sfx.pop(); shake = Math.max(shake, .18); const c2 = RAIN[r.hue % RAIN.length]; flash.push({ x: r.b.x, y: r.b.y, z: r.b.z, t: 0, c: c2, s: .6 }); for (let i = 0; i < 26; i++) spark(r.b.x, r.b.y, r.b.z, 6.5, c2, .17, 1.1, 5); },
@@ -91,7 +92,7 @@ const on = (k, a, b, c) => ({
 const flash = [];
 
 function start(i, keep) {
-  n = i; saved.at = i; save(); const L = LEVELS[i]; S = B.make(L, 1 + (R() * 1e6 | 0), on); state = 'play'; slow = 1; slowT = 0; shake = 0; waitT = 0; popped = 0; fresh = true; FL.length = SM.length = SP.length = flash.length = 0; if (!keep) yaw = yawTo = 0;
+  n = i; saved.at = i; save(); const L = LEVELS[i]; S = B.make(L, 1 + (R() * 1e6 | 0), on); state = 'play'; slow = 1; slowT = 0; shake = 0; waitT = 0; popped = 0; FL.length = SM.length = SP.length = flash.length = 0; if (!keep) yaw = yawTo = 0;
   makeIsle(L.isle); planks.count = S.planks.length; for (const k of S.planks) k.done = false;
   for (const p of propM) { sc.remove(p.m); p.m.material.dispose(); }
   propM = S.props.map(p => { const m = new T.Mesh(propG[p.kind], new T.MeshLambertMaterial({ vertexColors: true })); m.position.set(p.x, 0, p.z); m.rotation.y = R() * 6; if (p.kind === 'tree') m.scale.setScalar(p.s * .9); m.castShadow = true; sc.add(m); return { m, p }; });
@@ -105,20 +106,23 @@ function sheet(...bs) { const e = $('sheet'); e.innerHTML = ''; bs.forEach(([t, 
 const plural = (k, w) => `${k} ${w}${k === 1 ? '' : w === 'match' ? 'es' : 's'}`;
 function won() {
   state = 'won'; show = 1.5; sfx.win(); const u = S.used, old = saved.best[n]; if (!old || u < old) saved.best[n] = u; save(); big('Burned down!', u === 1 ? 'With a single match!' : `With ${plural(u, 'match')}${old && u < old ? '. New best!' : ''}`);
-  S.cells.filter(c => c.st === 'stand' && c.type !== 's' && !c.lit).forEach(c => { if (!c.f || S.towers[c.t.i].cells[c.f - 1].type === 's' || R() < .25) B.later(S, rr(.1, 1.4), () => B.lightAll(S, c)); });
+  S.cells.filter(c => c.st === 'stand' && B.burns(c) && !c.lit).forEach(c => { if (c.k.weak || c.y0 < .1 || R() < .2) B.later(S, rr(.1, 1.6), () => B.lightAll(S, c)); });
   for (let i = 0; i < 12; i++) B.later(S, i * .28 + rr(0, .2), () => { const a = yaw + rr(-1, 1), x = Math.sin(a) * -isle.r * rr(.5, 1.1), z = Math.cos(a) * -isle.r * rr(.7, 1.1); S.rockets.push({ a: V(x, -2, z), b: V(x + rr(-2, 2), rr(8, 12), z), t: 0, d: rr(.7, 1), up: 0, pos: V(x, -2, z), hue: i }); sfx.whoosh(); });
 }
-function lost() { state = 'lost'; show = .9; sfx.lose(); big(S.left < 4 ? 'So close!' : 'Out of matches', `${plural(S.left, 'ninja')} left`, true); }
+function lost() {                                                              // show plainly who is left and how close it was
+  state = 'lost'; show = 1.3; sfx.lose(); const l = S.guys.filter(g => g.st === 'in' || g.st === 'ground'); focus.set(0, 0, 0); for (const g of l) focus.add(g.pos); focus.multiplyScalar(1 / Math.max(1, l.length)); if (l.length > 3) focus.lerp(V(0, midY, 0), .6);
+  zoomIn = l.length < 4 ? .55 : .8; big(S.left < 4 ? 'So close!' : 'Out of matches', `${plural(S.left, 'ninja')} left`, true);
+}
 
 /* ---------- camera ---------- */
-const PITCH = .46, _v = V(), _r = V(), UP = V(0, 1, 0), _m = new T.Matrix4(), _q = new T.Quaternion(), _q2 = new T.Quaternion(), _s = V(), _c = C3(0);
+const PITCH = .32, _v = V(), _r = V(), UP = V(0, 1, 0), _m = new T.Matrix4(), _q = new T.Quaternion(), _q2 = new T.Quaternion(), _s = V(), _c = C3(0);
 function resize() { const w = innerWidth, h = innerHeight; rd.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); fit(true); }
 function fit() {                                                                // far enough back to see every tower, from any side
-  if (!S) return; let r = 0, h = 0; for (const t of S.towers) { r = Math.max(r, Math.hypot(t.x, t.z) + t.w + .5); h = Math.max(h, t.h); } const tan = Math.tan(cam.fov * Math.PI / 360), rx = Math.max(...S.towers.map(t => Math.abs(t.x) + t.w + .75), 3.4);
+  if (!S) return; let r = 0, h = 0, rx = 3.6; for (const c of S.cells) { r = Math.max(r, Math.hypot(c.at.x, c.at.z) + Math.min(c.hx, c.hz)); h = Math.max(h, c.top); rx = Math.max(rx, Math.abs(c.at.x) + c.hx + .45); } const tan = Math.tan(cam.fov * Math.PI / 360);
   const tall = h * Math.cos(PITCH) + r * 2 * Math.sin(PITCH); dist = Math.max(rx / (tan * cam.aspect) + (cam.aspect < 1 ? r * .55 : r), tall / (2 * tan * .68) + r * .4); midY = h * .4; look.set(0, midY, 0);
 }
 function camera(dt) {
-  yaw += (yawTo - yaw) * Math.min(1, dt * 12); const z = slowT > 0 ? .74 : 1; zoom += (z - zoom) * Math.min(1, dt * 3.2); _v.set(0, midY, 0); if (slowT > 0) _v.lerp(focus, .45); look.lerp(_v, Math.min(1, dt * 3.2));
+  yaw += (yawTo - yaw) * Math.min(1, dt * 12); const near = state === 'lost' ? zoomIn : slowT > 0 ? .74 : 1, z = near; zoom += (z - zoom) * Math.min(1, dt * 3.2); _v.set(0, midY, 0); if (state === 'lost') _v.copy(focus); else if (slowT > 0) _v.lerp(focus, .45); look.lerp(_v, Math.min(1, dt * 3.2));
   const d = dist * zoom, sh = calm ? 0 : shake * shake * .5; cam.position.set(look.x + Math.sin(yaw) * Math.cos(PITCH) * d, look.y + Math.sin(PITCH) * d, look.z + Math.cos(yaw) * Math.cos(PITCH) * d); cam.position.x += rr(-sh, sh); cam.position.y += rr(-sh, sh); cam.lookAt(look); shake = Math.max(0, shake - dt * 1.7);
 }
 
@@ -126,14 +130,15 @@ function camera(dt) {
 const ray = new T.Raycaster(), loc = new T.Ray(), box = new T.Box3(), hitP = V(); let ptr = null;
 function aim(px, py) {
   ray.setFromCamera({ x: px / innerWidth * 2 - 1, y: 1 - py / innerHeight * 2 }, cam); const o = ray.ray.origin, d = ray.ray.direction; let best = null, bd = 1e9; _r.setFromMatrixColumn(cam.matrixWorld, 0).setY(0).normalize();
-  for (const c of S.cells) if (c.st === 'stand') { _q.copy(c.q).invert(); loc.origin.copy(o).sub(c.pos).applyQuaternion(_q); loc.direction.copy(d).applyQuaternion(_q); const w = c.w + .22; box.min.set(-w, -c.h / 2, -w); box.max.set(w, c.h / 2, w); if (!loc.intersectBox(box, hitP)) continue; const e = hitP.distanceTo(loc.origin); if (e > bd) continue; bd = e; hitP.applyQuaternion(c.q).add(c.pos);
-    const s = ((hitP.x - c.pos.x) * _r.x + (hitP.z - c.pos.z) * _r.z) / c.w, dir = Math.abs(s) > .28 ? { x: _r.x * Math.sign(s), z: _r.z * Math.sign(s) } : { x: Math.sin(yaw), z: Math.cos(yaw) }; best = { cell: c, dir, x: hitP.x, y: hitP.y, z: hitP.z }; }
+  for (const c of S.cells) if (c.st === 'stand') { _q.copy(c.q).invert(); loc.origin.copy(o).sub(c.pos).applyQuaternion(_q); loc.direction.copy(d).applyQuaternion(_q); const m = c.k.weak ? .3 : .16; box.min.set(-c.hx - m, -c.hy, -c.hz - m); box.max.set(c.hx + m, c.hy, c.hz + m); if (!loc.intersectBox(box, hitP)) continue; const e = hitP.distanceTo(loc.origin); if (e > bd) continue; bd = e; hitP.applyQuaternion(c.q).add(c.pos);
+    const s = ((hitP.x - c.pos.x) * _r.x + (hitP.z - c.pos.z) * _r.z) / (Math.abs(_r.x) * c.hx + Math.abs(_r.z) * c.hz), dir = Math.abs(s) > (c.k.weak ? .05 : .28) ? { x: _r.x * Math.sign(s), z: _r.z * Math.sign(s) } : { x: Math.sin(yaw), z: Math.cos(yaw) }; best = { cell: c, dir, x: hitP.x, y: hitP.y, z: hitP.z }; }
+  for (const g of S.guys) if (g.st === 'ground') { _v.copy(g.pos).setY(.5); const t = _v.clone().sub(o).dot(d); if (t < bd && ray.ray.distanceToPoint(_v) < .7) { bd = t; best = { x: g.pos.x, y: .1, z: g.pos.z }; } }
   for (const p of S.props) if (!p.gone) { const h = p.kind === 'tree' ? 1.2 : .45; _v.set(p.x, h, p.z); const t = _v.clone().sub(o).dot(d); if (t < bd && ray.ray.distanceToPoint(_v) < (p.kind === 'tree' ? .8 : .85)) { bd = t; best = { prop: p, x: p.x, y: h, z: p.z }; } }
   if (!best && d.y < 0) { const t = -o.y / d.y, x = o.x + d.x * t, z = o.z + d.z * t; if (Math.hypot(x, z) < isle.r) best = { x, y: .1, z }; } return best;
 }
 function tap(px, py) {
   if (state !== 'play' || !S.left) return; const a = aim(px, py); if (!a) return; if (S.matches < 1) return;
-  a.from = V(((px / innerWidth) * 2 - 1) * .25, -1.02, .5).unproject(cam).sub(cam.position).normalize().multiplyScalar(dist * .4).add(cam.position); a.spin = rr(8, 14); B.throwAt(S, a); sfx.throw(); hud(); if (tipT > 2) tipT = .4; fresh = false;
+  a.from = V(((px / innerWidth) * 2 - 1) * .25, -1.02, .5).unproject(cam).sub(cam.position).normalize().multiplyScalar(dist * .4).add(cam.position); a.spin = rr(8, 14); B.throwAt(S, a); sfx.throw(); hud(); if (tipT > 2) tipT = .4; if (S.matches === 1) tell('Last match!', 1.6); else if (!S.matches) tell('No matches left. Hope for the best!', 2.5);
 }
 const C = $('c');
 C.addEventListener('pointerdown', e => { snd.wake(); if (ptr) return; ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, drag: false }; try { C.setPointerCapture(e.pointerId); } catch { /* made by a test */ } });
@@ -145,37 +150,39 @@ $('resume').onclick = () => { $('menu').hidden = true; }; $('snd').onclick = () 
 addEventListener('resize', resize); document.addEventListener('visibilitychange', () => snd.hush(document.hidden)); C.addEventListener('contextmenu', e => e.preventDefault());
 
 /* ---------- drawing the state ---------- */
-const lean = new T.Matrix4(), lq = new T.Quaternion(), hot = [];
+const hot = [];
 function drawPlanks(dt) {
-  let moved = false, tinted = false; const wob = Math.sin(clock * 21) * .004;
-  for (const t of S.towers) { let tilt = false; lean.identity();                   // a burning floor makes everything above it lean before it gives way
-    for (const c of t.cells) { if (c.st !== 'stand') break; c.tilt = tilt ? (c.M ||= new T.Matrix4()).copy(lean) : null; if (c.lean.lengthSq() > .001) { tilt = true; const a = c.lean.length(); lq.setFromAxisAngle(_v.set(c.lean.z / a, 0, -c.lean.x / a), a * .05 + wob); const y = c.y0; _m.makeTranslation(t.x, y, t.z).multiply(new T.Matrix4().makeRotationFromQuaternion(lq)).multiply(new T.Matrix4().makeTranslation(-t.x, -y, -t.z)); lean.multiply(_m); } } }
+  let moved = false, tinted = false; const pulse = .5 + .5 * Math.sin(clock * 4.2);
   S.planks.forEach((k, i) => {
     const c = k.st === 'cell' ? k.c : null, fire = c ? c.fire : k.fire || k.lit; if (fire) k.char = Math.min(1, k.char + dt * .32);
-    if (k.done && !fire && !(c && (c.tilt || c.st !== 'stand')) && k.st !== 'fly') { if (k.wasHot) { k.wasHot = false; } else return; }
-    if (k.st === 'lost') _m.makeScale(0, 0, 0); else { _m.compose(k.pos, k.q, _s.copy(k.h).multiplyScalar(2)); if (c && c.tilt) _m.premultiply(c.tilt); } planks.setMatrixAt(i, _m); moved = true;
-    _c.copy(COL[k.col]).multiplyScalar(k.tint); if (k.char) { _c.lerp(CHAR, k.char * .92); if (fire) { const g = (.35 + .3 * Math.sin(clock * 9 + i * 1.7)) * Math.min(1, k.char * 3); _c.r += g * 1.5; _c.g += g * .42; _c.b += g * .06; } } planks.setColorAt(i, _c); tinted = true; k.wasHot = !!fire; k.done = true;
+    const weak = c && c.k.weak && c.st === 'stand' && !c.lit; if (k.done && !fire && !weak && !(c && c.st !== 'stand') && k.st !== 'fly') { if (k.wasHot) { k.wasHot = false; } else return; }
+    if (k.st === 'lost') _m.makeScale(0, 0, 0); else { _m.compose(k.pos, k.q, _s.copy(k.h).multiplyScalar(2)); } planks.setMatrixAt(i, _m); moved = true;
+    _c.copy(COL[k.col]).multiplyScalar(k.tint); if (k.char) { _c.lerp(CHAR, k.char * .92); if (fire) { const g = (.35 + .3 * Math.sin(clock * 9 + i * 1.7)) * Math.min(1, k.char * 3); _c.r += g * 1.5; _c.g += g * .42; _c.b += g * .06; } } if (weak) _c.multiplyScalar(1.15 + pulse * .75); planks.setColorAt(i, _c); tinted = true; k.wasHot = !!fire; k.done = true;
   });
   if (moved) planks.instanceMatrix.needsUpdate = true; if (tinted) planks.instanceColor.needsUpdate = true;
 }
+const marks = inst(new T.ConeGeometry(.32, .62, 4).rotateX(Math.PI), new T.MeshBasicMaterial({ color: 0x7df0c4, toneMapped: false, depthTest: false }), 40); marks.renderOrder = 5;
 function drawMen() {
-  let i = 0; for (const g of S.guys) { if (g.st === 'out') continue; const c = g.cell, scared = c && (c.fire || c.st !== 'stand'); _v.copy(g.pos); let sq = 1;
+  for (const t of S.builds) t.hot = t.cells.some(c => c.st === 'stand' && c.fire);
+  let i = 0; for (const g of S.guys) { if (g.st === 'out') continue; const c = g.cell, cheer = state === 'lost', scared = !cheer && c && (c.t.hot || c.st !== 'stand'); _v.copy(g.pos); let sq = 1;
     if (g.st === 'fly') { _q.setFromAxisAngle(_s.set(1, .3, .4).normalize(), (S.t - g.t0) * g.spin); _v.y += .3; }
-    else { const base = scared ? clock * 14 + g.ph : clock * 2.2 + g.ph; _q.setFromAxisAngle(UP, scared ? Math.sin(clock * 6 + g.ph) * 1.6 : yaw * .9 + g.a + Math.sin(clock * .7 + g.ph) * .35); if (c && c.st !== 'stand') _q.premultiply(c.q); if (scared) _v.y += Math.abs(Math.sin(base)) * .16; else sq = 1 + Math.sin(base) * .035; if (c && c.tilt) _v.applyMatrix4(c.tilt); }
+    else { const base = scared ? clock * 14 + g.ph : clock * 2.2 + g.ph; _q.setFromAxisAngle(UP, scared ? Math.sin(clock * 6 + g.ph) * 1.6 : yaw * .9 + g.a + Math.sin(clock * .7 + g.ph) * .35); if (c && c.st !== 'stand') _q.premultiply(c.q); if (scared) _v.y += Math.abs(Math.sin(base)) * .16; else sq = 1 + Math.sin(base) * .035; if (cheer) { _v.y += Math.abs(Math.sin(clock * 7 + g.ph)) * .3; } }
     _m.compose(_v, _q, _s.set(1.18 / sq, 1.18 * sq, 1.18 / sq)); men.setMatrixAt(i, _m); men.setColorAt(i++, _c.setRGB(1, 1, 1)); }
-  men.count = i; men.instanceMatrix.needsUpdate = true;
+  men.count = i; men.instanceMatrix.needsUpdate = true; i = 0;
+  if (state === 'lost') for (const g of S.guys) if (g.st === 'in' || g.st === 'ground') { _m.compose(_v.copy(g.pos).setY(g.pos.y + 2.5 + Math.sin(clock * 6) * .18), _q.setFromAxisAngle(UP, clock * 2), _s.set(1, 1, 1)); marks.setMatrixAt(i++, _m); }
+  marks.count = i; marks.instanceMatrix.needsUpdate = true;
 }
 function emit(dt) {                                                             // new flames and smoke from everything that burns
   hot.length = 0; const at = (p, w) => hot.push([p.x, p.y, p.z, w]);
   for (const c of S.cells) { if (!c.fire || c.st === 'gone' || c.planks.length === 0) continue; at(c.pos, 1);
-    if (c.st === 'stand') { for (const p of c.posts) { if (!p.lit || p.lit > S.t) continue; const u = Math.min(1, (S.t - p.lit) / .8); for (let q = dt * (9 + u * 15); q > R();  q--) { const m = R() * .75; _v.set(p.x + (c.t.x - p.x) * m * rr(.2, 1) + rr(-.12, .12), c.y0 + rr(.05, c.h) * (.35 + .65 * u), p.z + (c.t.z - p.z) * (R() < .5 ? m : 0) + rr(-.12, .12)); if (c.tilt) _v.applyMatrix4(c.tilt); flame(_v.x, _v.y, _v.z, .2 + u * rr(.12, .3)); } } }
-    else for (let q = dt * 46; q > R(); q--) flame(c.pos.x + rr(-1, 1) * c.w, c.pos.y + rr(-.7, .7), c.pos.z + rr(-1, 1) * c.w, rr(.3, .52), 1.4);
+    if (c.st === 'stand') { for (const p of c.posts) { if (!p.lit || p.lit > S.t) continue; const u = Math.min(1, (S.t - p.lit) / .8); for (let q = dt * (c.k.four ? 9 + u * 15 : c.type === 'deck' ? 26 * c.hx : 24 + 12 * c.hx); q > R();  q--) { const m = R() * .75; if (c.k.four) _v.set(p.x + (c.pos.x - p.x) * m * rr(.2, 1) + rr(-.12, .12), c.y0 + rr(.05, c.h) * (.35 + .65 * u), p.z + (c.pos.z - p.z) * (R() < .5 ? m : 0) + rr(-.12, .12)); else { const wide = c.type === 'deck', e = R() < .7 ? 1 : R() < .5 ? -1 : 0; _v.set(c.pos.x + rr(-1, 1) * c.hx, c.y0 + rr(.1, 1) * c.h, c.pos.z + (wide && e ? e : rr(-1, 1)) * c.hz); } flame(_v.x, _v.y, _v.z, c.type === 'deck' ? rr(.14, .3) : .2 + u * rr(.12, .3)); } } }
+    else for (let q = dt * 46; q > R(); q--) flame(c.pos.x + rr(-1, 1) * c.hx, c.pos.y + rr(-1, 1) * c.hy, c.pos.z + rr(-1, 1) * c.hz, rr(.3, .52), 1.4);
     if (R() < dt * 5) smoke(c.pos.x + rr(-.6, .6), c.pos.y + 1, c.pos.z + rr(-.6, .6), rr(.8, 1.4), SOOT, .34, 2.6, 2.2); if (R() < dt * 5) spark(c.pos.x, c.pos.y + .5, c.pos.z, 2.2, HOT, .09, 1.6, -1.2); }
   let l = 0; for (const k of S.loose) if (k.fire && k.st !== 'lost') { if (l++ % 3 === 0) at(k.pos, .25); if (R() < dt * 4.5) flame(k.pos.x + rr(-.3, .3), k.pos.y + .1, k.pos.z + rr(-.3, .3), rr(.14, .32), 1.5); }
   for (const b of S.bridges) if (!b.cut) for (const k of b.segs) if (k.lit) { at(k.pos, .25); if (R() < dt * 16) flame(k.pos.x, k.pos.y + .1, k.pos.z + rr(-.2, .2), rr(.2, .34)); }
   for (const p of S.patches) { at(_v.set(p.x, .3, p.z), .7); for (let q = dt * 34; q > R(); q--) { const a = R() * 6.3, d = Math.sqrt(R()) * p.r * .8; flame(p.x + Math.cos(a) * d, .1, p.z + Math.sin(a) * d, rr(.18, .34)); } }
   for (const { m, p, c } of propM) {
-    if (c) { m.visible = !!c.load; if (c.load) { m.position.copy(_v.set(0, -c.h / 2 + .12, -.1).applyQuaternion(c.q).add(c.pos)); m.quaternion.copy(c.q); if (c.tilt) m.position.applyMatrix4(c.tilt); } continue; }
+    if (c) { m.visible = !!c.load; if (c.load) { m.position.copy(_v.set(0, -c.h / 2 + .12, -.1).applyQuaternion(c.q).add(c.pos)); m.quaternion.copy(c.q); } continue; }
     if (!p.lit || p.lit > S.t) continue; const age = S.t - p.lit; if (p.gone) { if (p.kind === 'tree') { m.material.color.set(0x2a2028); m.scale.set(.5, p.s * .5, .5); } else m.visible = false; if (!p.marked) { p.marked = true; scorch(p.x, p.z, 1.3, .6); } continue; }
     if (p.kind === 'barrel' || p.kind === 'works') { m.scale.setScalar(1 + Math.sin(age * 40) * .06 + age * .3); if (R() < dt * 60) spark(p.x, 1, p.z, 3, HOT); continue; }
     at(_v.set(p.x, .8, p.z), .8); m.material.color.setScalar(cl(1 - age * .33, .12, 1)); for (let q = dt * 40; q > R(); q--) { const a = R() * 6.3, y = R(), d = (1 - y) * .7; flame(p.x + Math.cos(a) * d, .2 + y * (p.kind === 'tree' ? 2.3 * p.s : .9), p.z + Math.sin(a) * d, rr(.22, .42)); } }
@@ -187,6 +194,7 @@ function drawFx(dt, real) {
   for (const f of FL) { const u = f.t, s = f.s * (u < .2 ? .5 + u * 2.5 : 1 - (u - .2) * 1.05); _q.setFromAxisAngle(_v.set(0, 1, 0), f.a); _m.compose(_v.set(f.x, f.y, f.z), _q, _s.set(s, s * 1.15, s)); flames.setMatrixAt(i, _m); if (u < .4) _c.setRGB(1, .72 - u * 1.25, .13 - u * .3); else _c.setRGB(1 - (u - .4) * .95, .22 - (u - .4) * .33, .01); flames.setColorAt(i++, _c); }
   flames.count = i; flames.instanceMatrix.needsUpdate = true; flames.instanceColor.needsUpdate = true;
   for (let j = SM.length; j--;) { const f = SM[j]; f.t += dt / f.d; if (f.t >= 1) { SM[j] = SM[SM.length - 1]; SM.pop(); continue; } const k = Math.exp(-dt * 1.6); f.vx *= k; f.vz *= k; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; haze.put(f.x, f.y, f.z, f.s * (1 + f.t * 1.6), f.c[0] * .55, f.c[1] * .55, f.c[2] * .6, f.al * (1 - f.t) * Math.min(1, f.t * 8)); }
+  for (const c of S.cells) if (c.k.weak && c.st === 'stand' && !c.lit && state === 'play') glow.put(c.pos.x, c.pos.y, c.pos.z, 2.6 + Math.sin(clock * 4.2) * .4, 1, .68, .12, .3 + Math.sin(clock * 4.2) * .12);
   for (const h of hot) glow.put(h[0], h[1] + .4, h[2], 3.2 + h[3] * 3.4, 1, .36, .08, .16 + .16 * h[3] + Math.sin(clock * 13 + h[0]) * .02);
   for (let j = SP.length; j--;) { const f = SP[j]; f.t += dt / f.d; if (f.t >= 1 || (f.y < -6)) { SP[j] = SP[SP.length - 1]; SP.pop(); continue; } f.vy -= f.g * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; if (f.y < .05 && f.vy < 0 && f.g > 0 && Math.hypot(f.x, f.z) < isle.r) f.vy *= -.4; glow.put(f.x, f.y, f.z, f.s * 2.6 * (1.1 - f.t), ...f.c, 1 - f.t * f.t); }
   for (let j = flash.length; j--;) { const f = flash[j]; f.t += real * 2.6; if (f.t >= 1) { flash.splice(j, 1); continue; } const c = f.c || [2.6, 1.5, .6]; glow.put(f.x, f.y, f.z, (6 + f.t * 9) * (f.s || 1), ...c, (1 - f.t) * (1 - f.t) * 1.2); }
