@@ -260,7 +260,7 @@ function onStone(a, o, d) {
   if (p) { a.x = p.x; a.y = p.y; a.z = p.z; }
 }
 function tap(px, py) {
-  if (state !== 'play' || !S.left) return; if (coach) { const e = $('coach'); e.classList.remove('nudge'); void e.offsetWidth; e.classList.add('nudge'); return; } const a = aim(px, py); if (!a) { if (py > H * .78 && Math.abs(px - W / 2) < H * .11) nextMachine(); return; }      // tapping the machine shows the next look
+  if (state !== 'play' || !S.left) return; if (coach) { const e = $('coach'); e.classList.remove('nudge'); void e.offsetWidth; e.classList.add('nudge'); return; } const a = aim(px, py); if (!a) return;
    if (S.matches < 1) return;
   a.rock = true; B.throwAt(S, a); sfx.throw(); hud(); if (tipT > .05) tipT = .01; const left = S.matches; if (left < 2) B.later(S, B.CFG.FLY, () => { if (state === 'play' && S.matches === left) tell(left ? 'Last shot!' : 'No shots left. Hope for the best!', left ? 1.6 : 2.5); });      // not before the rock has flown past
 }
@@ -271,7 +271,7 @@ C.addEventListener('pointerup', e => { if (!ptr || e.pointerId !== ptr.id) retur
 $('again').onclick = () => { snd.wake(); start(n, true); };
 $('pause').onclick = () => { snd.wake(); const g = $('grid'); g.innerHTML = ''; LEVELS.forEach((L, i) => { const b = document.createElement('button'); b.innerHTML = `${i + 1}${starRow(saved.best[i] ? starsFor(saved.best[i], L) : 0)}`; b.setAttribute('aria-label', `Level ${i + 1}, ${L.name}`); b.className = (saved.best[i] ? 'done ' : '') + (i === n ? 'cur' : ''); b.onclick = () => start(i); g.append(b); }); $('snd').textContent = `Sound: ${snd.on ? 'on' : 'off'}`; $('menu').hidden = false; };
 const viewText = () => { $('view').textContent = `Camera: ${view()[0]}`; }; viewText(); $('view').onclick = () => { saved.view = ((saved.view ?? 1) + 1) % VIEWS.length; save(); viewText(); fitYaw = 1e9; };
-const machineText = () => { $('machine').textContent = `Launcher: ${machine().name}`; }, nextMachine = () => { saved.machine = (MACHINES.indexOf(machine()) + 1) % MACHINES.length; save(); machineText(); sfx.light(); if (state === 'play') tell(machine().name, 1.5); }; $('machine').onclick = nextMachine;
+const lookText = () => { $('machine').textContent = `Launcher: ${machine().name}`; $('rockfire').textContent = `Rock fire: ${rockFire.names[fireLook()]}`; }; $('machine').onclick = () => { saved.launcher = (MACHINES.indexOf(machine()) + 1) % MACHINES.length; save(); lookText(); }; $('rockfire').onclick = () => { saved.rockfire = (fireLook() + 1) % rockFire.names.length; save(); lookText(); };
 $('resume').onclick = () => { $('menu').hidden = true; }; $('snd').onclick = () => { snd.toggle(); $('snd').textContent = `Sound: ${snd.on ? 'on' : 'off'}`; };
 addEventListener('resize', resize); document.addEventListener('visibilitychange', () => snd.hush(document.hidden)); C.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -322,44 +322,33 @@ function emit(dt) {                                                             
 /* ---------- the trebuchet and its burning rocks ----------
    It stands on its own bit of rock at the bottom of the screen and goes where the camera goes. A tap swings the arm (SWING seconds), then the rock flies the rest of CFG.FLY */
 const SWING = .17, plainWood = soft(new T.MeshLambertMaterial({ color: 0xffffff })); { const f = plainWood.onBeforeCompile; plainWood.onBeforeCompile = q => { f(q); q.uniforms.sootA = { value: [0, 0, 0, 0] }; }; }
-const MACHINES = BurnLaunchers({ T, V, merge, softBox, wood: plainWood }), machine = () => MACHINES[saved.machine ?? 3] || MACHINES[3]; for (const m of MACHINES) { m.root.visible = false; sc.add(m.root); }
+const MACHINES = BurnLaunchers({ T, V, merge, softBox, wood: plainWood }), machine = () => MACHINES[saved.launcher ?? 0] || MACHINES[0]; for (const m of MACHINES) { m.root.visible = false; sc.add(m.root); }
 /* The rock: a ball of red and orange sackcloth, sewn together with thick rope */
 const rockM = (() => {
   const w = 512, h = 256, tex = canvasTex(w, h, x => { const im = x.createImageData(w, h), D = im.data, C = [[250, 134, 14], [206, 30, 44], [172, 18, 34]]; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const th = (j + .5) / h * Math.PI, ph = i / w * Math.PI * 2, y = Math.cos(th), px = -Math.cos(ph) * Math.sin(th), a = (Math.atan2(y, px) / Math.PI / 2 + 1.25) % 1, c = C[a * 3 | 0], q = i * .19635 * 1.5, r = j * .3927, k = .56 + .5 * Math.pow(Math.abs(((Math.floor(i / 6) + Math.floor(j / 6)) % 2 ? Math.sin(i / 6 * Math.PI) : Math.sin(j / 6 * Math.PI))), .7), o = (j * w + i) * 4; D[o] = Math.min(255, c[0] * k); D[o + 1] = c[1] * k; D[o + 2] = c[2] * k; D[o + 3] = 255; } x.putImageData(im, 0, 0); });
   const ball = new T.MeshLambertMaterial({ map: tex, emissiveMap: tex, emissive: 0xff7040, emissiveIntensity: .2 }), rope = [], o = new T.Object3D(); for (let s = 0; s < 3; s++) { const b = (s / 3 - .25) * Math.PI * 2; for (let k = 0; k < 13; k++) { const a = .13 + k * .235, p = V(Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)), d = V(Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), -Math.sin(a)); o.position.copy(p); o.quaternion.setFromUnitVectors(UP, d); o.updateMatrix(); rope.push([new T.CapsuleGeometry(.075, .1, 3, 8).applyMatrix4(o.matrix), 0xf0c288]); } }
   const g = new T.SphereGeometry(1, 28, 20), rg = merge(rope), rm = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x7a4a20, emissiveIntensity: .6 }); return Array.from({ length: 5 }, () => { const m = new T.Group(); m.add(new T.Mesh(g, ball), new T.Mesh(rg, rm)); m.visible = false; sc.add(m); return m; });
 })();
-/* Its fire: one flat picture behind the ball with the tail, one in front with the tongues that lick over it. at: middle and size, to: which way the tail goes on the screen, tail length, random number, front or back */
-const fireG = new T.InstancedBufferGeometry(); { const g = new T.PlaneGeometry(4, 5.4).translate(0, 1.2, 0); fireG.index = g.index; fireG.setAttribute('position', g.attributes.position); fireG.setAttribute('at', new T.InstancedBufferAttribute(new Float32Array(40), 4).setUsage(T.DynamicDrawUsage)); fireG.setAttribute('to', new T.InstancedBufferAttribute(new Float32Array(40), 4).setUsage(T.DynamicDrawUsage)); fireG.instanceCount = 0; }
-const fireM = new T.Mesh(fireG, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { time: LOOK.time },
-  vertexShader: 'attribute vec4 at,to;varying vec2 p;varying vec3 k;void main(){p=position.xy;k=vec3(to.z,abs(to.w),step(0.,to.w));vec4 v=viewMatrix*vec4(at.xyz,1.);v.xy+=(p.y*to.xy+p.x*vec2(to.y,-to.x))*at.w;v.xyz*=1.-(k.z>.5?1.05:-.2)*at.w/length(v.xyz);gl_Position=projectionMatrix*v;}',
-  fragmentShader: `uniform float time;varying vec2 p;varying vec3 k;
-float h(vec2 a){return fract(sin(dot(a,vec2(127.1,311.7)))*43758.5);}float n(vec2 a){vec2 i=floor(a),f=fract(a);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
-void main(){float t=time,r=length(p),e=k.y*40.,d,m,c;
-if(k.z<.5){float s=max(0.,p.y)/k.x,x=p.x-(n(vec2(p.y*1.1-t*4.,e))-.5)*1.7*s,w=1.13*pow(max(0.,1.-s),.55);d=p.y<0.?1.-r/1.13:1.-abs(x)/max(w,.001);if(s>=1.)d=-1.;float a=atan(p.x,-p.y),b=a-(r-1.)*.9*sign(a),g=n(vec2(b*2.6+e*3.,t*2.3)),o=(1.1+1.1*g*g*smoothstep(1.,2.3,abs(a))*min(1.,k.x*.4)-r)*.8;d-=smoothstep(.12,.9,s)*.85*n(vec2(p.x*2.3+e,p.y*1.2-t*5.));d=max(d,o);m=smoothstep(0.,.05,d);c=smoothstep(.02,.16,d)-smoothstep(.3,.75,d)*.55*smoothstep(.1,.5,s)-s*.45;}
-else{float a=atan(p.x,-p.y),b=a-(1.-r)*1.7*clamp(a*1.6,-1.,1.),g=n(vec2(b*2.4+e,t*1.7)),q=1.04-(.02+k.y*.0+.95*g*g*g*smoothstep(2.7,.9,abs(a)))*min(1.,k.x*.36);d=min(r-q,1.16-r);m=smoothstep(0.,.045,d);c=smoothstep(.0,.3,r-q)*.95+.12;}
-if(m<.02)discard;gl_FragColor=vec4(mix(vec3(1.,.33,.015),mix(vec3(1.,.6,.02),vec3(1.,.84,.16),smoothstep(.45,1.,c)),smoothstep(0.,.45,c)),m);
-#include <colorspace_fragment>
-}` })); fireM.frustumCulled = false; fireM.renderOrder = 4; sc.add(fireM);
+const rockFire = BurnRockFire({ T, V, sc, drop, time: LOOK.time, cam }), fireLook = () => (saved.rockfire ?? 0) % rockFire.names.length;
 const arm = { v: 0, from: 0, cur: null, since: 9, load: 1, yaw: 0, hide: 0 };
 function drawShots(dt, real) {
   const cur = S.throws.reduce((a, q) => q.rock && B.CFG.FLY - q.t < SWING ? q : a, null);
   /* where it stands: always the same place and size on the screen. It sinks out of the picture when buttons or the turning lesson need the room */
   const away = coach || state === 'won' || state === 'lost' ? 1 : 0, D = Math.min(26, dist * zoom * .5), s = D / 33, t = Math.tan(cam.fov * Math.PI / 360); arm.hide += (away - arm.hide) * Math.min(1, real * 6); const M = machine(), body = M.root; for (const m of MACHINES) m.root.visible = m === M && arm.hide < .97;
   body.position.set(0, (-.86 - arm.hide * .5) * t * D, -D).applyQuaternion(cam.quaternion).add(cam.position); const k0 = s * M.size, sq = arm.since < .7 ? Math.sin(arm.since * 24) * Math.exp(-arm.since * 6) * .13 * (M.squash || .25) : cur ? -.1 * (M.squash || .25) : 0; body.scale.set(k0 * (1 - sq * .6), k0 * (1 + sq), k0 * (1 - sq * .6));      // it bounces after the throw
-   let k = 0, n = 0; const old = arm.v;
+  let k = 0; rockFire.begin(fireLook(), dt);
   if (cur) { if (cur !== arm.cur) { arm.cur = cur; arm.from = arm.v; } const u = cl((B.CFG.FLY - cur.t) / SWING, 0, 1); arm.v = arm.from < .4 ? arm.from + (1 - arm.from) * u * u : u < .45 ? arm.from + (.35 - arm.from) * u / .45 : .35 + .65 * ((u - .45) / .55) ** 2; arm.since = 0; arm.load = 1; _v.set(cur.x, cur.y, cur.z).project(cam); arm.yaw += (cl(-_v.x * .5, -.4, .4) - arm.yaw) * Math.min(1, dt * 22); }
   else { arm.since += dt; if (arm.since < .2) arm.v = 1 + Math.sin(arm.since * 32) * Math.exp(-arm.since * 14) * .09; else arm.v += (0 - arm.v) * (1 - Math.exp(-dt * 8)); if (arm.since < .34) arm.load = 0; else if (S.matches > 0) arm.load = Math.min(1, arm.load + dt * 6); else arm.load = 0; if (arm.since > .5) arm.yaw *= Math.exp(-dt * 5); }
   body.rotation.set(0, yaw + arm.yaw, 0); const spot = M.pose(arm.v, clock); body.updateMatrixWorld(); const ROCK = M.rock * M.size;
-  const held = spot.applyMatrix4(body.matrixWorld), right = V().setFromMatrixColumn(cam.matrixWorld, 0), up = V().setFromMatrixColumn(cam.matrixWorld, 1), A = fireG.attributes;
-  const put = (p, r, tail, len, spin, seed, front = 1) => { if (k >= rockM.length) return; const m = rockM[k++]; m.visible = true; m.position.copy(p); m.scale.setScalar(r); m.quaternion.copy(cam.quaternion).multiply(_q2.setFromAxisAngle(_s.set(0, 0, 1), 1.3)).multiply(_q.setFromAxisAngle(_s.set(.3, .9, .1).normalize(), spin)); let x = tail.dot(right), y = tail.dot(up); const l = Math.hypot(x, y); if (l < .001) { x = 0; y = 1; } else { x /= l; y /= l; } for (const f of front ? [-1, 1] : [-1]) { A.at.array.set([p.x, p.y, p.z, r], n * 4); A.to.array.set([x, y, len, f * seed], n++ * 4); } glow.put(p.x, p.y, p.z, r * 6, 1, .36, .07, .3); };
-  if (arm.load > 0 && body.visible) put(held, ROCK * s * arm.load, UP, 1.75, .5, .31, M.open || arm.v < .5);      // no flames in front once the back of the bowl is towards the player
+  const held = spot.applyMatrix4(body.matrixWorld);
+  const put = (p, r, spin) => { if (k >= rockM.length) return; const m = rockM[k++]; m.visible = true; m.position.copy(p); m.scale.setScalar(r); m.quaternion.copy(cam.quaternion).multiply(_q2.setFromAxisAngle(_s.set(0, 0, 1), 1.3)).multiply(_q.setFromAxisAngle(_s.set(.3, .9, .1).normalize(), spin)); glow.put(p.x, p.y + r * .5, p.z, r * 7, 1, .34, .06, .3 + Math.sin(clock * 17) * .04 + Math.sin(clock * 29) * .03); };
+  const waits = arm.load > 0 && body.visible; if (waits) put(held, ROCK * s * arm.load, .5); rockFire.rest(held, body.position, yaw, ROCK * s, waits ? arm.load : 0);
   for (const a of S.throws) if (a.rock) {
-    const age = B.CFG.FLY - a.t; if (age < SWING) { if (a !== cur) a.from ||= held.clone(); continue; } if (!a.from) { a.from = held.clone(); a.seed = rr(.1, .9); for (let q = 0; q < 6; q++) spark(held.x, held.y, held.z, 2.4, HOT, .09, .4, 5); }
-    const u = cl((age - SWING) / (B.CFG.FLY - SWING), 0, 1), at = (v, o) => { o.copy(a.from).lerp(_s.set(a.x, a.y, a.z), v); o.y += Math.sin(v * Math.PI) * 1.5; return o; }, p = at(u, V()), tail = at(Math.max(0, u - .06), V()).sub(p); if (u < .07) tail.set(0, -1, 0);
-    put(p, ROCK * (s + (1.08 - s) * u), tail, 3.3, .5 - u * 5, a.seed || .5); if (R() < dt * 40) spark(p.x, p.y, p.z, 1.1, HOT, .08, .4, 3);
+    const age = B.CFG.FLY - a.t; if (age < SWING) { if (a !== cur) a.from ||= held.clone(); continue; } if (!a.from) { a.from = held.clone(); a.seed = rr(.1, .9); } a.last ||= a.from.clone();
+    const u = cl((age - SWING) / (B.CFG.FLY - SWING), 0, 1), at = (v, o) => { o.copy(a.from).lerp(_s.set(a.x, a.y, a.z), v); o.y += Math.sin(v * Math.PI) * 1.5; return o; }, p = at(u, V()), r = ROCK * (s + (1.08 - s) * u);
+    put(p, r, .5 - u * 5); rockFire.fly(a, p, a.last, r); a.last.copy(p); if (R() < dt * 50) spark(p.x, p.y, p.z, 1.6, HOT, .04, .45, 4);
   }
-  for (let j = k; j < rockM.length; j++) rockM[j].visible = false; fireG.instanceCount = n; fireM.visible = n > 0; A.at.needsUpdate = A.to.needsUpdate = true;
+  for (let j = k; j < rockM.length; j++) rockM[j].visible = false; rockFire.end();
 }
 /* The firework drums: rockets stand in their places until they fly, the drum kicks back at every shot, then stays behind, black and smoking */
 function drawWorks(dt) {
@@ -409,6 +398,6 @@ function advance(real) {
   rd.render(sc, cam);
 }
 function frame(now) { requestAnimationFrame(frame); const ms = now - prev; prev = now; if (ms > 26 && ms < 200) { if (++slowFrames > 50 && dpr > 1) { dpr = Math.max(1, dpr - .35); rd.setPixelRatio(dpr); resize(); slowFrames = 0; } } else if (slowFrames > 0) slowFrames -= .5; advance(Math.min(ms / 1000, .05)); }
-machineText(); start(n); window.burnDown = { aim, set machine(v) { saved.machine = v; }, get marks() { return soots; }, get W() { return W; }, get H() { return H; }, get pitch() { return pitch; }, get info() { return rd.info.render; }, set yaw(v) { yaw = yawTo = v; }, get S() { return S; }, get state() { return state; }, get stage() { return stage; }, start, tap, advance, cam };
+lookText(); start(n); window.burnDown = { aim, set machine(v) { saved.launcher = v; }, set rockfire(v) { saved.rockfire = v; }, get marks() { return soots; }, get W() { return W; }, get H() { return H; }, get pitch() { return pitch; }, get info() { return rd.info.render; }, set yaw(v) { yaw = yawTo = v; }, get S() { return S; }, get state() { return state; }, get stage() { return stage; }, start, tap, advance, cam };
 if (!manual) requestAnimationFrame(t => { prev = t; frame(t); });
 })();
