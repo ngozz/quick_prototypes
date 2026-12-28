@@ -24,6 +24,7 @@ Anything else a game needs (scripts, source art, tools) stays in its own folder.
 
 ## Tools
 
+- `prototypes/dam_break/tools/check_levels.js` plays every Dam Break level without graphics and reports the fewest bombs needed, how often a careless and a sensible player win, and how many ninjas stay dry when they lose. Run it with Node after changing a level or the rules in `sim.js`. It takes up to a minute a level, so give it a level number and run several at once.
 - `prototypes/burn_down/tools/check_levels.js` plays every Burn Down level without graphics and reports the fewest matches needed, how often a careless and a sensible player win, and how many ninjas are left when they lose. Run it with Node after changing a level or the rules in `sim.js`.
 - `prototypes/dart_pop/tools/check_levels.js` plays every Dart Pop level without graphics. It checks that nobody ever overlaps, that darts stay inside and that the aim preview is exact, and reports the fewest darts needed and how often three kinds of player win. Run it with Node after changing a level or the rules in `sim.js`.
 - `prototypes/wood_puzzle/tools/build_level.py` cuts `source/portrait.png` into pieces and generates a pile that can be won.

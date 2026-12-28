@@ -1,6 +1,8 @@
 /* Every game on the home screen. Newest date is featured at the top.
    To add one: create prototypes/<id>/ with index.html and cover.webp, then add a line here. */
 window.PROTOTYPES = [
+  { id: 'dam_break', name: 'Dam Break', date: '2026-12-28', controls: 'Tap',
+    about: 'Bomb one hole in a dam and let the water do the rest. It bursts cracked walls, rolls boulders, sets off fizz barrels and washes every ninja away. Five quick levels.' },
   { id: 'burn_down', name: 'Burn Down', date: '2026-12-28', controls: 'Tap, drag to look around',
     about: 'Throw matches at the straw pillars and ropes that hold up ninja buildings, and watch them topple into each other. Gates, cranes, castles, powder barrels and fireworks in five quick levels.' },
   { id: 'dart_pop', name: 'Dart Pop', date: '2026-12-28', controls: 'Hold and release',
