@@ -43,7 +43,7 @@ const LEVELS = [
       at(0, -2.8).base(1.3, 1.1, 1.2).brick(.95, .95).legs('straw', [[0, 0]], 1.8).up(1.8).room(.9, .9, { n: 1 }).deck(4.3, .7, {}).hang(-3.7, 1.5, .7, 2).hang(3.7, 2.1, .7, 2).room(.9, .8, { n: 1, h: 1.3 }).roof(1.3, 1.2, 'plum'),
       at(-3.3, 2.4).legs('straw', [[-.9, 0]], 1.9).legs('col', [[.6, .6], [.6, -.6]], 1.9).up(1.9).deck(1.5, 1.1).brick(1.3, .95, { n: 3 }).roof(1.6, 1.25, 'teal'),
       at(3.3, 2.6).base(1.1, .9, .8).room(1, .9, { n: 1, trim: 'red' }).room(.95, .85, { load: 'b', trim: 'red' }).brick(.9, .8, { n: 2 }).roof(1.2, 1.1, 'red')],
-    props: [['hay', -.2, 1.6], ['tree', -6.2, -.6], ['tree', 6.4, .2], ['tree', -5.4, 5]], guys: [[.8, .6]] },
+    props: [['hay', .6, 1.8], ['tree', -6.2, -.6], ['tree', 6.4, .2], ['tree', -5.4, 5]], guys: [[1.7, .6]] },
   { name: 'Ninja castle', m: 5, isle: 9, tip: 'Find what holds it up',
     builds: [
       at(0, -3.4).base(2.3, 1.7, 1.2).legs('straw', [[-1.7, 1.1], [-1.7, -1.1]], 2.2).legs('col', [[.7, 1.1], [.7, -1.1], [1.8, 1.1], [1.8, -1.1]], 2.2).up(2.2).deck(2.4, 1.7).brick(2.2, 1.5, { n: 4 }).deck(2.2, 1.5).legs('straw', [[0, .3]], 1.6).up(1.6).deck(1.5, 1.2).brick(1.4, 1.1, { n: 3 }).roof(1.8, 1.5, 'plum', { h: 1.5 }),
@@ -51,7 +51,7 @@ const LEVELS = [
       at(4.9, -1).room(.9, .9, { trim: 'teal' }).room(.9, .9, { load: 'f', trim: 'teal' }).room(.85, .85, { n: 1, trim: 'teal' }).brick(.85, .85, { n: 1 }).roof(1.2, 1.2, 'teal'),
       at(-2.9, 3.6).legs('straw', [[1.1, 0]], 1.6).legs('col', [[-.5, .6], [-.5, -.6]], 1.6).up(1.6).deck(1.6, 1).brick(1.4, .9, { n: 3 }).roof(1.7, 1.2, 'teal', { turn: true }),
       at(2.9, 3.6).room(.9, .9, {}).room(.9, .9, { n: 1 }).deck(1.2, 1.1, { rail: true, n: 2 })],
-    props: [['barrel', -4.7, 1.6], ['works', .2, .6], ['hay', 1.2, 5.6], ['tree', -7.4, 1.2], ['tree', 7.4, 1], ['tree', 6.4, 4.6], ['tree', -6.2, 5]], guys: [[-1.2, .4], [1.5, .4]] },
+    props: [['barrel', -4.7, 1.6], ['works', .2, .6], ['hay', 1.2, 5.6], ['tree', -7.4, 1.2], ['tree', 7.4, 1], ['tree', 6.4, 4.6], ['tree', -6.2, 5]], guys: [[-1.2, .4], [1.5, .4], [0, 2]] },
 ];
 root.BURN_LEVELS = LEVELS; if (typeof module !== 'undefined' && module.exports) module.exports = LEVELS;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

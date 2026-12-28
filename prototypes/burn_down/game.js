@@ -183,6 +183,7 @@ function emit(dt) {                                                             
   for (const p of S.patches) { at(_v.set(p.x, .3, p.z), .7); for (let q = dt * 34; q > R(); q--) { const a = R() * 6.3, d = Math.sqrt(R()) * p.r * .8; flame(p.x + Math.cos(a) * d, .1, p.z + Math.sin(a) * d, rr(.18, .34)); } }
   for (const { m, p, c } of propM) {
     if (c) { m.visible = !!c.load; if (c.load) { m.position.copy(_v.set(0, -c.h / 2 + .12, -.1).applyQuaternion(c.q).add(c.pos)); m.quaternion.copy(c.q); } continue; }
+    if (p.down && (p.kind === 'tree' || p.kind === 'hay')) { const u = Math.min(1, (S.t - p.down) * 4); if (p.kind === 'tree') m.quaternion.setFromAxisAngle(_v.set(p.dz, 0, -p.dx), u * 1.45); else m.scale.set(1 + u * .25, 1 - u * .55, 1 + u * .25); }      // something fell on it
     if (!p.lit || p.lit > S.t) continue; const age = S.t - p.lit; if (p.gone) { if (p.kind === 'tree') { m.material.color.set(0x2a2028); m.scale.set(.5, p.s * .5, .5); } else m.visible = false; if (!p.marked) { p.marked = true; scorch(p.x, p.z, 1.3, .6); } continue; }
     if (p.kind === 'barrel' || p.kind === 'works') { m.scale.setScalar(1 + Math.sin(age * 40) * .06 + age * .3); if (R() < dt * 60) spark(p.x, 1, p.z, 3, HOT); continue; }
     at(_v.set(p.x, .8, p.z), .8); m.material.color.setScalar(cl(1 - age * .33, .12, 1)); for (let q = dt * 40; q > R(); q--) { const a = R() * 6.3, y = R(), d = (1 - y) * .7; flame(p.x + Math.cos(a) * d, .2 + y * (p.kind === 'tree' ? 2.3 * p.s : .9), p.z + Math.sin(a) * d, rr(.22, .42)); } }
