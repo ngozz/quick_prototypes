@@ -343,11 +343,11 @@ function drawShots(dt, real) {
   body.rotation.set(0, yaw + arm.yaw, 0); const spot = M.pose(arm.v, clock); body.updateMatrixWorld(); const ROCK = M.rock * M.size;
   const held = spot.applyMatrix4(body.matrixWorld);
   const put = (p, r, spin) => { if (k >= rockM.length) return; const m = rockM[k++]; m.visible = true; m.position.copy(p); m.scale.setScalar(r); m.quaternion.copy(cam.quaternion).multiply(_q2.setFromAxisAngle(_s.set(0, 0, 1), 1.3)).multiply(_q.setFromAxisAngle(_s.set(.3, .9, .1).normalize(), spin)); glow.put(p.x, p.y + r * .5, p.z, r * 7, 1, .34, .06, .3 + Math.sin(clock * 17) * .04 + Math.sin(clock * 29) * .03); };
-  const waits = arm.load > 0 && body.visible; if (waits) put(held, ROCK * s * arm.load, .5); rockFire.rest(held, body.position, yaw, ROCK * s, waits ? arm.load : 0, arm.v > (M.open ? .03 : .5));
+  const waits = arm.load > 0 && body.visible; if (waits) put(held, ROCK * s * arm.load, .5); rockFire.rest(held, body.position, yaw, ROCK * s, waits ? arm.load : 0, arm.v > (M.open ? (cur ? 2 : .03) : .78), cur ? cl((B.CFG.FLY - cur.t) / SWING * 1.8, 0, 1) : 0);
   for (const a of S.throws) if (a.rock) {
     const age = B.CFG.FLY - a.t; if (age < SWING) { if (a !== cur) a.from ||= held.clone(); continue; } if (!a.from) { a.from = held.clone(); a.seed = rr(.1, .9); } a.last ||= a.from.clone();
     const u = cl((age - SWING) / (B.CFG.FLY - SWING), 0, 1), at = (v, o) => { o.copy(a.from).lerp(_s.set(a.x, a.y, a.z), v); o.y += Math.sin(v * Math.PI) * 1.5; return o; }, p = at(u, V()), r = ROCK * (s + (1.08 - s) * u);
-    put(p, r, .5 - u * 5); rockFire.fly(a, p, a.last, r); a.last.copy(p); if (R() < dt * 50) { const b = R() * 6.3; _v.set(Math.cos(b), Math.sin(b), 0).applyQuaternion(cam.quaternion).multiplyScalar(r * 1.15).add(p); spark(_v.x, _v.y, _v.z, 1.6, HOT, .04, .45, 4); }
+    put(p, r, .5 - u * 5); rockFire.fly(a, p, a.last, r, u); a.last.copy(p); if (R() < dt * 50) { const b = R() * 6.3; _v.set(Math.cos(b), Math.sin(b), 0).applyQuaternion(cam.quaternion).multiplyScalar(r * 1.15).add(p); spark(_v.x, _v.y, _v.z, 1.6, HOT, .04, .45, 4); }
   }
   for (let j = k; j < rockM.length; j++) rockM[j].visible = false; rockFire.end();
 }
