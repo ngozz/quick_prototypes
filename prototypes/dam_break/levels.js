@@ -1,14 +1,15 @@
 /* The levels, drawn with letters. One letter is one tile, half a unit wide.
-   # rock, never breaks      b brick, breaks when hit      c cracked wall, also breaks when enough water leans on it, all in one piece
-   g glass, breaks when hit, all in one piece      / \ slopes      ~ water      n ninja      o boulder (the lower left of its 2 x 2 tiles)
-   m fizz barrel, blows up when it gets wet      m: bombs
-   Every row must be 20 letters. Run tools/check_levels.js after changing anything here. */
+   # rock, never breaks      b brick, breaks when hit      c cracked wall, also breaks when enough lava leans on it, all in one piece
+   g glass, breaks when hit, all in one piece      / \ slopes      ~ lava      n monster      o boulder (the lower left of its 2 x 2 tiles)
+   m powder keg, blows up when lava touches it      m: bombs
+   Every level is 20 letters wide and 28 rows high, which fills a phone screen. Run tools/check_levels.js after changing anything here. */
 (function (root) {
 const raw = String.raw, map = s => s.trim().split('\n').map(r => r.trim());
 const LEVELS = [
-  { name: 'First crack', m: 2, tip: 'Tap the bricks to throw a bomb', map: map(raw`
+  { name: 'First drop', m: 2, tip: 'Tap the blue bricks to throw a bomb', map: map(raw`
     ....................
     ##................##
+    ##~~~~~~~~~~~~~~~~##
     ##~~~~~~~~~~~~~~~~##
     ##~~~~~~~~~~~~~~~~##
     ##~~~~~~~~~~~~~~~~##
@@ -26,11 +27,18 @@ const LEVELS = [
     ##................##
     ##................##
     ##................##
-    ##...n.........n..##
+    ##....n........n..##
+    ###ccc##############
+    ###ccc##############
+    ##................##
+    ##................##
+    ##................##
+    ##.....n....n..n..##
     ####################`) },
-  { name: 'Under pressure', m: 2, tip: 'Cracked walls burst when water leans on them', map: map(raw`
+  { name: 'Under pressure', m: 2, tip: 'Cracked walls need enough lava to burst', map: map(raw`
     ....................
     ##..........########
+    ##~~~~~~~~~~b.....##
     ##~~~~~~~~~~b.....##
     ##~~~~~~~~~~b.....##
     ##~~~~~~~~~~b.....##
@@ -44,15 +52,19 @@ const LEVELS = [
     ##................##
     ##................##
     ##......n....n....##
-    ###cccc#############
-    ###cccc#############
+    ###cccc#######ccc###
+    ###cccc#######ccc###
+    ##.......##.......##
+    ##.......##.......##
+    ##.......##.......##
+    ##.n...n.##....n..##
+    ####ccc######ccc####
+    ####ccc######ccc####
     ##................##
     ##................##
-    ##................##
-    ##................##
-    ##.......n...n.n..##
+    ##..n..n.....n..n.##
     ####################`) },
-  { name: 'Fizz', m: 3, tip: 'Fizz barrels blow up when they get wet', map: map(raw`
+  { name: 'Powder kegs', m: 3, tip: 'Kegs blow up when lava touches them', map: map(raw`
     ....................
     ####............####
     ####~~~~~##~~~~~####
@@ -67,6 +79,7 @@ const LEVELS = [
     ##......./\.......##
     ##......./##\.....##
     ##.......####.....##
+    ##.......####.....##
     ##.n..m..####..n.n##
     #####bbbb####cccc###
     #####bbbb####cccc###
@@ -76,7 +89,6 @@ const LEVELS = [
     ##.n.n....#..m..n.##
     ##cccccc###bbbbb####
     ##cccccc###bbbbb####
-    ##................##
     ##................##
     ##................##
     ##..n..n.....n..n.##
@@ -95,6 +107,7 @@ const LEVELS = [
     #######\....g~~~~~##
     ########\...g~~~~~##
     #########...g~~~~~##
+    #########...g~~~~~##
     #########ccc########
     #########ccc########
     ##................##
@@ -109,9 +122,10 @@ const LEVELS = [
     ##.......##.......##
     ##.n...n.##.n...n.##
     ####################`) },
-  { name: 'The big dam', m: 3, tip: 'Break it all', map: map(raw`
+  { name: 'The volcano', m: 3, tip: 'Wake it up', map: map(raw`
     ....................
     ##................##
+    ##~~~~~~~~~~~~~~~~##
     ##~~~~~~~~~~~~~~~~##
     ##~~~~~~~~~~~~~~~~##
     ##~~~~~~~~~~~~~~~~##
@@ -125,6 +139,7 @@ const LEVELS = [
     ##......##.o......##
     ##.n..n.####\..n..##
     ###cccc######ccccc##
+    ###cccc######ccccc##
     ##................##
     ##................##
     ##................##
@@ -137,6 +152,6 @@ const LEVELS = [
     ##.n..n.n.....n.n.##
     ####################`) },
 ];
-for (const L of LEVELS) for (const r of L.map) if (r.length !== 20) throw Error(`${L.name}: "${r}" is ${r.length} letters`);
+for (const L of LEVELS) { if (L.map.length !== 28) throw Error(`${L.name} has ${L.map.length} rows`); for (const r of L.map) if (r.length !== 20) throw Error(`${L.name}: "${r}" is ${r.length} letters`); }
 root.DAM_LEVELS = LEVELS; if (typeof module !== 'undefined' && module.exports) module.exports = LEVELS;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
