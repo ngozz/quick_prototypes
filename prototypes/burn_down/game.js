@@ -189,15 +189,15 @@ function fit(now) {
   pitch = S.L.pitch || .4; midY = Math.max(...S.cells.map(c => c.top)) * .4; fitYaw = 1e9; if (now) { frameUp(); look.copy(home); zoom = 1; }
 }
 /* One distance and one centre that work from every side, so the picture does not breathe or drift while the island turns. The front must fit completely, other sides may lose a little at the edges */
-const ROOM = 1.1;                                                                // extra space around it all
+const VIEWS = [['close', 1.1], ['normal', 1.3], ['far', 1.5], ['very far', 1.75]], view = () => VIEWS[saved.view ?? 1] || VIEWS[1];                                                               // extra space around it all
 function frameUp() {
   if (fitYaw === 0) return; fitYaw = 0; const t = Math.tan(cam.fov * Math.PI / 360), sp = Math.sin(pitch), cp = Math.cos(pitch), hi = t * (1 - 2 * Math.min(.2, 80 / H)), lo = t * (1 - 2 * Math.min(.34, 132 / H)), L = [];
   for (let i = 0; i < 24; i++) { const w = i / 24 * Math.PI * 2, sy = Math.sin(w), cy = Math.cos(w), tx = t * cam.aspect * (i ? 1.24 : .93); for (const [x, y, z] of corners) { const f = x * sy + z * cy, h = y - midY; L.push([Math.abs(x * cy - z * sy), h * cp - f * sp, h * sp + f * cp, tx]); } }      // right, up, towards the camera
   const ok = d => { let e = -1e9, f = 1e9; for (const [x, y, z, tx] of L) { const k = d - z; if (k < 1 || x > k * tx) return false; e = Math.max(e, y - k * hi); f = Math.min(f, y + k * lo); } if (e > f) return false; fitY = (e + f) / 2; return true; };
-  let a = 5, b = 140; for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (ok(m)) b = m; else a = m; } ok(b); dist = b * ROOM; home.set(0, midY + fitY / cp, 0);
+  let a = 5, b = 140; for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (ok(m)) b = m; else a = m; } ok(b); dist = b * view()[1]; home.set(0, midY + fitY / cp, 0);
 }
 function camera(dt) {
-  if (coach && !turned && !ptr) yawTo = Math.sin(clock * 1.7) * .16; if (intro > 0) { intro -= dt; if (ptr) intro = 0; } yaw += (yawTo - yaw) * Math.min(1, dt * (intro > 0 ? 2.6 : coach && !turned ? 5 : 11)); frameUp(); const near = state === 'lost' ? zoomIn : wide || state === 'won' ? WIDE : 1, k = Math.min(1, dt * (near > 1 ? 1.7 : 3.2)); zoom += (near - zoom) * k; _v.copy(home); if (state === 'lost') _v.copy(focus); else if (near > 1) _v.y -= midY * .22; if (near === 1 && zoom > .995) look.lerp(_v, Math.min(1, dt * 14)); else look.lerp(_v, k);
+  if (coach && !turned && !ptr) yawTo = Math.sin(clock * 1.7) * .16; if (intro > 0) { intro -= dt; if (ptr) intro = 0; } yaw += (yawTo - yaw) * Math.min(1, dt * (intro > 0 ? 2.6 : coach && !turned ? 5 : 11)); frameUp(); const near = state === 'lost' ? zoomIn : wide || state === 'won' ? Math.max(1.08, WIDE * 1.15 / view()[1]) : 1, k = Math.min(1, dt * (near > 1 ? 1.7 : 3.2)); zoom += (near - zoom) * k; _v.copy(home); if (state === 'lost') _v.copy(focus); else if (near > 1) _v.y -= midY * .22; if (near === 1 && zoom > .995) look.lerp(_v, Math.min(1, dt * 14)); else look.lerp(_v, k);
   const d = dist * zoom, sh = calm ? 0 : shake * shake * .5; cam.position.set(look.x + Math.sin(yaw) * Math.cos(pitch) * d, look.y + Math.sin(pitch) * d, look.z + Math.cos(yaw) * Math.cos(pitch) * d); cam.position.x += rr(-sh, sh); cam.position.y += rr(-sh, sh); if (lift > 0 && state !== 'fly') lift = lift < .02 ? 0 : lift * Math.exp(-dt * 3.4); cam.position.y += lift; cam.lookAt(look.x, look.y + lift, look.z); cam.updateMatrixWorld(); shake = Math.max(0, shake - dt * 1.7);
 }
 
@@ -230,6 +230,7 @@ C.addEventListener('pointermove', e => { if (!ptr || e.pointerId !== ptr.id) ret
 C.addEventListener('pointerup', e => { if (!ptr || e.pointerId !== ptr.id) return; const p = ptr; ptr = null; if (!p.drag) { const b = C.getBoundingClientRect(); tap(p.x0 - b.left, p.y0 - b.top); } }); C.addEventListener('pointercancel', () => { ptr = null; });
 $('again').onclick = () => { snd.wake(); start(n, true); };
 $('pause').onclick = () => { snd.wake(); const g = $('grid'); g.innerHTML = ''; LEVELS.forEach((L, i) => { const b = document.createElement('button'); b.innerHTML = `${i + 1}${starRow(saved.best[i] ? starsFor(saved.best[i], L) : 0)}`; b.setAttribute('aria-label', `Level ${i + 1}, ${L.name}`); b.className = (saved.best[i] ? 'done ' : '') + (i === n ? 'cur' : ''); b.onclick = () => start(i); g.append(b); }); $('snd').textContent = `Sound: ${snd.on ? 'on' : 'off'}`; $('menu').hidden = false; };
+const viewText = () => { $('view').textContent = `Camera: ${view()[0]}`; }; viewText(); $('view').onclick = () => { saved.view = ((saved.view ?? 1) + 1) % VIEWS.length; save(); viewText(); fitYaw = 1e9; };
 $('resume').onclick = () => { $('menu').hidden = true; }; $('snd').onclick = () => { snd.toggle(); $('snd').textContent = `Sound: ${snd.on ? 'on' : 'off'}`; };
 addEventListener('resize', resize); document.addEventListener('visibilitychange', () => snd.hush(document.hidden)); C.addEventListener('contextmenu', e => e.preventDefault());
 
