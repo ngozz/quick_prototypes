@@ -46,7 +46,9 @@ function planksOf(o) {
   if (type === 'base') { const nx = cut(X, 1.9), nz = cut(Z - .8, 1.9); for (const s of [-1, 1]) { row(nx, u => add(u * hx, 0, s * (hz - .2), X / nx, H, .4, 'stone')); row(nz, u => add(s * (hx - .2), 0, u * (hz - .4), .4, H, (Z - .8) / nz, 'stone')); } row(nx, u => add(u * (hx - .3), hy - .09, 0, (X - .6) / nx, .14, Z - .6, 'stone')); return P; }
   if (type === 'col') { row(2, u => add(0, u * hy, 0, X, hy, Z, 'stone')); return P; }
   if (type === 'ice') { for (const [y, h, k] of [[-.62, .4, 1], [.02, .3, .86], [.64, .38, .97]]) add(0, y * hy, 0, X * k, h * H, Z * k, 'ice', 0, y * 2, 0); return P; }
-  if (type === 'tank') { add(0, -.06, 0, X, H - .12, X, 'water', 0, 0, 0, { round: 1 }); for (const y of [-.62, .42]) add(0, y * hy, 0, X * 1.07, .13, X * 1.07, 'sill', 0, 0, 0, { round: 1 }); add(0, hy - .08, 0, X * 1.04, .15, X * 1.04, 'sill', 0, 0, 0, { round: 1 }); return P; }
+  if (type === 'tank') {                                                         // a glass drum of water in a frame: foot, lid, eight staves and two hoops. Only the frame is left when it breaks
+    const N = 8, r = hx * 1.02, l = r * Math.tan(Math.PI / N) * 2; add(0, -.02, 0, X * .95, H - .26, X * .95, 'water', 0, 0, 0, { round: 1 }); add(0, y0 + .08, 0, X * 1.12, .16, X * 1.12, 'dark', 0, 0, 0, { round: 1 }); add(0, hy - .09, 0, X * 1.12, .16, X * 1.12, 'wood', 0, 0, 0, { round: 1 });
+    for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2, b = a + Math.PI / N; add(Math.sin(b) * r, 0, Math.cos(b) * r, .12, H - .3, .1, 'dark', 0, b, 0); for (const y of [-.5, .5]) add(Math.sin(a) * r, y * hy, Math.cos(a) * r, l, .11, .07, 'sill', 0, a, 0); } return P; }
   if (type === 'pole') { add(0, 0, 0, X * .75, H, Z * .75, 'dark'); add(0, hy - .1, 0, X * 1.4, .2, Z * 1.1); add(0, -hy + .1, 0, X * 1.3, .2, Z * 1.3); return P; }
   if (type === 'straw') {                                                        // three drums, the red bands cover the joints. Loose straw inside, seen when it bursts
     const D = X * .98, b = .56; for (const [y, h] of [[-(1 + b) / 2, 1 - b], [0, b * 2], [(1 + b) / 2, 1 - b]]) add(0, y * hy, 0, D, h * hy, D, 'straw', 0, 0, 0, { round: 1 }); for (const y of [-b, b]) add(0, y * hy, 0, D * 1.12, .14, D * 1.12, 'band', 0, 0, 0, { round: 1 });
@@ -91,7 +93,7 @@ function make(L, seed = 1, on = () => {}) {
     for (const o of parts) {
       const k = KIND[o.type], hy = o.h / 2, c = { t, i: t.cells.length, id: o.id, type: o.type, k, hx: o.hx, hy, hz: o.hz, h: o.h, y0: o.y, top: o.y + o.h, st: 'stand', posts: [], lit: 0, fire: false, planks: [], guys: [], load: o.load || '', pos: V(o.x, o.y + hy, o.z), at: V(o.x, o.y + hy, o.z), q: new T.Quaternion(), v: V(), av: V(), mass: o.mass || k.mass * o.hx * o.hz * Math.min(o.h, 2), under: [], push: null, calm: 0, s: SO.make(o.hx, hy, o.hz, o.type === 'roof', o.turn) };
       SO.put(c.s, c.pos, c.q); c.im = 1 / Math.max(.4, c.mass); c.ii = [hy * hy + o.hz * o.hz, o.hx * o.hx + o.hz * o.hz, o.hx * o.hx + hy * hy].map(a => 3 * c.im / a); c.turned = !!o.turn;
-      for (const [cx, cz] of k.four ? CORNER : [[0, 0]]) c.posts.push({ x: o.x + cx * (o.hx - .1), z: o.z + cz * (o.hz - .1), dx: cx * (o.hx - .1), dz: cz * (o.hz - .1), lit: 0, gone: false, k: S.rr(.94, 1.08) });
+      for (const [cx, cz] of k.four ? CORNER : [[0, 0]]) c.posts.push({ x: o.x + cx * (o.hx - .1), z: o.z + cz * (o.hz - .1), dx: cx * (o.hx - .1), dz: cz * (o.hz - .1), lit: 0, gone: false, k: .94 + (bi * 7 + c.i * 5 + c.posts.length * 3) % 11 * .014 });      // a little uneven, but the same in every game
       for (const d of planksOf({ ...o, hy })) { const p = { c, col: d.c, round: !!d.round, tp: d.tp || 0, lp: V(...d.p), lq: new T.Quaternion().setFromEuler(new T.Euler(...d.r)), h: V(...d.s).multiplyScalar(.5), pos: V(), q: new T.Quaternion(), v: V(), av: V(), st: 'cell', fire: 0, char: 0, tint: S.rr(.85, 1.1), post: -1 };
         if (k.four && d.c === 'dark' && Math.abs(Math.abs(d.p[0]) - o.hx + .1) < .02) p.post = CORNER.findIndex(e => e[0] * d.p[0] > 0 && e[1] * d.p[2] > 0);
         c.planks.push(p); S.planks.push(p); }
@@ -114,7 +116,7 @@ function make(L, seed = 1, on = () => {}) {
     S.bridges.push(br);
   }
   for (const p of S.props) if (p.kind === 'works') S.works.push(launcher(S, p, null)); for (const c of S.cells) if (c.load === 'f') S.works.push(launcher(S, null, c));
-  for (const c of S.cells) place(c); for (const w of S.works) seat(S, w); for (const b of S.balloons) drift(S, b, 0);
+  S.high = Math.max(...S.cells.map(c => c.top)); for (const c of S.cells) place(c); for (const w of S.works) { seat(S, w); w.home = w.pos.clone(); } for (const b of S.balloons) drift(S, b, 0);
   return S;
 }
 function place(c) {
@@ -128,7 +130,7 @@ const burns = c => c.k.burn > 0;
 function melt(S, c, k) { if (c.st !== 'stand') return; c.melt = (c.melt || 0) + k; S.on('drip', c, k); if (c.melt >= 1) { c.v.set(0, 0, 0); S.on('melted', c); shatter(S, c, 1.8, false); } }
 /* A broken tank: puts out every fire around it, and nothing there burns again for a while */
 function douse(S, p) {
-  S.on('splash', p); const r = CFG.WET; for (const c of S.cells) { if (c.st === 'gone' || !burns(c)) continue; _a.set(Math.max(0, Math.abs(c.pos.x - p.x) - c.hx), Math.max(0, Math.abs(c.pos.y - p.y) - c.hy - 1), Math.max(0, Math.abs(c.pos.z - p.z) - c.hz)); if (_a.length() > r) continue; c.wet = S.t + CFG.WETFOR; if (c.fire) { c.fire = false; c.lit = 0; for (const q of c.posts) if (!q.gone) { q.lit = 0; q.up = false; } S.on('steam', c.pos); } }
+  const r = CFG.WET; for (const c of S.cells) { if (c.st === 'gone' || !burns(c)) continue; _a.set(Math.max(0, Math.abs(c.pos.x - p.x) - c.hx), Math.max(0, Math.abs(c.pos.y - p.y) - c.hy - 1), Math.max(0, Math.abs(c.pos.z - p.z) - c.hz)); if (_a.length() > r) continue; c.wet = S.t + CFG.WETFOR; if (c.fire) { c.fire = false; c.lit = 0; for (const q of c.posts) if (!q.gone) { q.lit = 0; q.up = false; } S.on('steam', c.pos); } }
   for (const ch of S.chunks) if (!ch.cells.some(c => c.fire)) ch.fire = false; for (const k of S.loose) if (k.fire && k.pos.distanceTo(p) < r + .5) k.fire = 0; for (const q of S.props) if (q.lit && !q.gone && (q.kind === 'hay' || q.kind === 'tree') && Math.hypot(q.x - p.x, q.z - p.z) < r) q.lit = 0; S.patches = S.patches.filter(q => Math.hypot(q.x - p.x, q.z - p.z) > r);
 }
 function light(S, c, i, delay = 0) { const p = c.posts[i]; if (c.k.ice) return melt(S, c, .12); if (c.st !== 'stand' || !burns(c) || p.lit || c.wet > S.t) return; p.lit = S.t + delay; if (!c.lit || p.lit < c.lit) c.lit = p.lit; c.fire = true; S.on('light', c, p); }
@@ -161,10 +163,10 @@ function loosen(S, k, v, av, fire) { if (k.st === 'fly') return; k.st = 'fly'; k
 function unhook(S, c) { for (const b of S.bridges) if (!b.cut && (b.A === c || b.B === c)) snap(S, b); }
 function shatter(S, c, power, fire) {
   if (c.st === 'gone') return; c.st = 'gone'; c.t.check = true; const v = V(), av = V();
-  for (const k of c.planks) { v.copy(k.pos).sub(c.pos); v.multiplyScalar(power * S.rr(.5, 1.5) / Math.max(1, c.hx)).addScaledVector(c.v, .45); v.y = Math.abs(v.y) * .8 + S.rr(0, power * .9); loosen(S, k, v, av.set(S.rr(-6, 6), S.rr(-6, 6), S.rr(-6, 6)), fire); }
+  for (const k of c.planks) { if (k.col === 'water') { k.st = 'lost'; k.c = null; continue; } v.copy(k.pos).sub(c.pos); v.multiplyScalar(power * S.rr(.5, 1.5) / Math.max(1, c.hx)).addScaledVector(c.v, .45); v.y = Math.abs(v.y) * .8 + S.rr(0, power * .9); loosen(S, k, v, av.set(S.rr(-6, 6), S.rr(-6, 6), S.rr(-6, 6)), fire); }
   c.planks = []; for (const g of [...c.guys]) fling(S, g, v.copy(c.v).multiplyScalar(.35).add(_a.set(S.rr(-2, 2), 0, S.rr(-2, 2))));
   if (c.load) { const l = c.load; c.load = ''; if (l === 'b') later(S, .06, () => boom(S, c.pos.clone(), null)); else setOff(S, S.works.find(w => w.c === c)); }
-  if (c.type === 'tank') douse(S, c.pos.clone()); unhook(S, c);
+  if (c.type === 'tank') { S.on('splash', c.pos.clone(), c); if (c.pos.y > -.5) douse(S, c.pos.clone()); } unhook(S, c);
 }
 function later(S, d, f) { S.late.push({ t: S.t + d, f }); }
 function snap(S, b) { b.cut = true; for (const k of b.segs) loosen(S, k, _a.set(S.rr(-1, 1), S.rr(0, 1.5), S.rr(-1, 1)), _b.set(S.rr(-4, 4), S.rr(-4, 4), S.rr(-4, 4)), !!k.lit); }
@@ -301,6 +303,7 @@ function tumble(S, dt) {
     let j = l.j; l.j = Math.max(0, j + (along(a, l.n, l.A) - (b ? along(b, l.n, l.B) : l.own) - l.goal) * l.K); j -= l.j; if (j) { kick(a, l.n, l.eA, j); if (b) kick(b, l.n, l.eB, -j); }
     const f = l.fr; if (!f) continue; j = f.j; f.j = Math.max(-.5 * l.j, Math.min(.5 * l.j, j + (along(a, f.t, f.tA) - (b ? along(b, f.t, f.tB) : f.own)) * f.K)); j -= f.j; if (j) { kick(a, f.t, f.fA, j); if (b) kick(b, f.t, f.fB, -j); } }
   for (const c of F) { if (c.st !== 'free') continue; c.pos.addScaledVector(c.v, dt); turn(c.q, c.av, dt); SO.put(c.s, c.pos, c.q); let hit = false;
+    if (c.type === 'tank' && c.pos.y < -.9) { place(c); shatter(S, c, 2, false); continue; }      // over the rim: the water comes out on the way down
     if (c.pos.y < DEEP) { place(c); for (const g of [...c.guys]) { fling(S, g, V(0, 0, 0)); g.st = 'out'; } c.load = ''; for (const k of c.planks) k.st = 'lost'; c.planks = []; c.st = 'gone'; continue; }
     if (c.s.lo[1] < 1.4 && c.pos.y > -4) { for (const u of c.s.v) if (u[1] > -1 && u[0] * u[0] + u[2] * u[2] < S.isle * S.isle && (u[1] < .02 || (c.v.y < -2 && u[1] < heap(S, u[0], u[2])))) { hit = true; break; } if (!hit) hit = digs(S, c.s, .02); }
     if (hit) { place(c); if (c.bomb) bombed(S, c, null); else crash(S, c); continue; }
@@ -351,32 +354,46 @@ function pop(S, b) { if (b.gone) return; b.gone = true; const c = b.c; c.st = 'f
 function bombed(S, c, e) { c.bomb = false; const p = c.pos.clone(); S.on('bomb', p); shatter(S, c, 3.4, true); ignite(S, p.x, p.y - .3, p.z, 2.1); if (e && upright(e)) { lightAll(S, e); knock(S, e, V(e.pos.x - p.x || .1, 0, e.pos.z - p.z), true, 2.4, false); } }
 
 /* ---------- fireworks ----------
-   A drum with 12 rockets around it like the hours of a clock, each leaning the way it will fly. Set off, they go one by one in a random order.
-   Every rocket flies to the nearest building in its own direction, to what holds it up if it can. With nothing there it goes up into the sky. The drum stays */
-const HOURS = 12, SLOT = { r: .43, y: .5, lean: .62 };                           // where a rocket sits: from the middle, how high, how far it leans out
-const hour = i => ({ x: Math.sin(i * Math.PI / 6), z: -Math.cos(i * Math.PI / 6) });
-function launcher(S, p, c) { const order = [...Array(HOURS).keys()]; for (let i = HOURS; --i;) { const j = S.R() * (i + 1) | 0; [order[i], order[j]] = [order[j], order[i]]; } return { p, c, k: null, pos: V(), q: new T.Quaternion(), size: c ? .72 : 1, order, full: Array(HOURS).fill(true), n: 0, lit: 0, next: 0, kick: 0, kx: 0, kz: 0 }; }
-function setOff(S, w) { if (!w || w.lit) return; w.lit = S.t; w.next = S.t + .32; S.on('fuse', w); }
+   A drum with AIM rockets around it that lean out, and SKY rockets standing in the middle. Set off, the two kinds take turns.
+   The ones around it are aimed: each looks for a target in its own direction the moment the drum is lit, from where the drum was built, and they always
+   go in the same order at the same times. So the same situation lights the same things, whatever the seed. The ones in the middle, and aimed ones that
+   have nothing to hit, burst in the sky at random and do no harm. The drum stays */
+const AIM = 8, SKY = 6, SHOTS = AIM + SKY, TURNS = [0, 3, 6, 1, 4, 7, 2, 5];
+/* Where a rocket sits: which way it looks (dx, dz), how far from the middle, how high, how far it leans out */
+const SLOTS = Array.from({ length: SHOTS }, (_, i) => { const a = i < AIM ? i / AIM * Math.PI * 2 : (i - AIM) / (SKY - 1) * Math.PI * 2 + .3, mid = i === SHOTS - 1; return { dx: Math.sin(a), dz: -Math.cos(a), r: i < AIM ? .43 : mid ? 0 : .21, y: i < AIM ? .5 : mid ? .76 : .7, lean: i < AIM ? .62 : mid ? 0 : .16 }; });
+function launcher(S, p, c) {
+  const list = TURNS.map((i, k) => ({ i, t: .32 + k * .3 })), gaps = [2, 3, 4, 5, 6, 7]; for (let k = 0; k < SKY; k++) list.push({ i: AIM + k, t: .47 + (k < 2 ? k : gaps.splice(S.R() * gaps.length | 0, 1)[0]) * .3 + S.rr(-.09, .09) }); list.sort((a, b) => a.t - b.t);
+  return { p, c, k: null, pos: V(), q: new T.Quaternion(), size: c ? .72 : 1, order: list.map(e => e.i), times: list.map(e => e.t), full: Array(SHOTS).fill(true), aims: null, home: null, n: 0, lit: 0, kick: 0, kx: 0, kz: 0 };
+}
+function setOff(S, w) { if (!w || w.lit) return; w.lit = S.t; w.aims = []; const taken = new Set(); for (const i of TURNS) w.aims[i] = mark(S, w.home, { x: SLOTS[i].dx, z: SLOTS[i].dz }, w.c && w.c.t, taken); S.on('fuse', w); }
 /* Where the drum stands now. When its room breaks, it falls and rolls like the loose planks */
 function seat(S, w) {
   if (w.p) { w.pos.set(w.p.x, 0, w.p.z); return; } const c = w.c;
   if (!w.k && c.st === 'gone') { w.k = { log: w, c: null, col: 'dark', h: V(.36, .37, .36), pos: w.pos.clone().add(_a.set(0, .3, 0).applyQuaternion(w.q)), q: w.q.clone(), v: V(c.v.x * .4 + S.rr(-1, 1), Math.max(0, c.v.y) * .3 + 1, c.v.z * .4 + S.rr(-1, 1)), av: V(S.rr(-2, 2), S.rr(-1, 1), S.rr(-2, 2)), st: 'fly', fire: 0, char: 0, tint: 1, post: -1 }; S.loose.push(w.k); }
   if (w.k) { w.q.copy(w.k.q); w.pos.set(0, -.36, 0).applyQuaternion(w.q).add(w.k.pos); } else { w.q.copy(c.q); w.pos.set(0, -c.hy + .14, -.05).applyQuaternion(c.q).add(c.pos); }
 }
-/* The best thing to hit from p in direction d: the nearest building there, its weakest part first */
-function mark(S, p, d, own) {
-  let best = null, bd = 13; for (const t of S.builds) { if (t === own) continue; for (const c of t.cells) { if (!upright(c) || !burns(c) || c.lit) continue; const x = c.at.x - p.x, z = c.at.z - p.z, l = Math.hypot(x, z), side = Math.abs(x * d.z - z * d.x), front = x * d.x + z * d.z; if (front < .3 || side > l * .27 + Math.min(c.hx, c.hz) * .6) continue; const cost = l - (c.k.weak ? 2.5 : 0) + c.y0 * .12; if (cost < bd) { bd = cost; best = c; } } }
-  if (best) return { c: best, x: best.at.x, y: best.at.y, z: best.at.z };
-  for (const g of S.guys) if (g.st === 'ground') { const x = g.pos.x - p.x, z = g.pos.z - p.z, l = Math.hypot(x, z); if (x * d.x + z * d.z > .3 && Math.abs(x * d.z - z * d.x) < l * .27 + .2) return { x: g.pos.x, y: .3, z: g.pos.z }; }
-  for (const q of S.props) if (!q.gone && !q.lit && q.kind !== 'tree' && Math.hypot(q.x - p.x, q.z - p.z) > .4) { const x = q.x - p.x, z = q.z - p.z, l = Math.hypot(x, z); if (l < 9 && x * d.x + z * d.z > .3 && Math.abs(x * d.z - z * d.x) < l * .27) return { x: q.x, y: .5, z: q.z }; }
-  const fly = S.balloons.filter(b => !b.gone && !S.rockets.some(r => r.balloon === b)).sort((a, b) => a.c.pos.distanceTo(p) - b.c.pos.distanceTo(p))[0]; if (fly) return { x: fly.up.x, y: fly.up.y, z: fly.up.z, balloon: fly };
+/* The best thing to hit from p in direction d: the nearest building there, its weakest part first. taken: what other rockets already go for */
+function mark(S, p, d, own, taken) {
+  const wide = (x, z, l, more) => x * d.x + z * d.z > .3 && Math.abs(x * d.z - z * d.x) < l * .39 + more, take = (k, m) => { taken.add(k); return m; };
+  let best = null, bd = 13; for (const t of S.builds) { if (t === own) continue; for (const c of t.cells) { if (!upright(c) || !burns(c) || c.lit || taken.has(c)) continue; const x = c.at.x - p.x, z = c.at.z - p.z, l = Math.hypot(x, z); if (!wide(x, z, l, Math.min(c.hx, c.hz) * .3)) continue; const cost = l - (c.k.weak ? 2.5 : 0) + c.y0 * .12; if (cost < bd) { bd = cost; best = c; } } }
+  if (best) return take(best.k.ice ? null : best, { c: best, x: best.at.x, y: best.at.y, z: best.at.z });
+  for (const g of S.guys) if (g.st === 'ground' && !taken.has(g)) { const x = g.pos.x - p.x, z = g.pos.z - p.z; if (wide(x, z, Math.hypot(x, z), .2)) return take(g, { x: g.pos.x, y: .3, z: g.pos.z }); }
+  for (const q of S.props) if (!q.gone && !q.lit && q.kind !== 'tree' && !taken.has(q)) { const x = q.x - p.x, z = q.z - p.z, l = Math.hypot(x, z); if (l > .4 && l < 9 && wide(x, z, l, 0)) return take(q, { x: q.x, y: .5, z: q.z }); }
+  const fly = S.balloons.filter(b => !b.gone && !taken.has(b)).sort((a, b) => a.c.pos.distanceTo(p) - b.c.pos.distanceTo(p))[0]; if (fly) return take(fly, { x: fly.up.x, y: fly.up.y, z: fly.up.z, balloon: fly });
   return null;
 }
+/* A rocket flies along a curve from a to b, pulled towards c1 and then c2. Aimed ones go up high and come in from the side, under the roof of what they hit.
+   Out of a drum that still stands in its room they first go through the window */
 function fireworks(S, w) {
-  seat(S, w); w.kick = Math.max(0, w.kick - .06); if (!w.lit || w.n >= HOURS || S.t < w.next || w.pos.y < -4) return; const i = w.order[w.n++], d = hour(i); w.next = S.t + .17; w.full[i] = false; w.kick = 1; w.kx = d.x; w.kz = d.z;
-  const a = V(d.x * SLOT.r, SLOT.y, d.z * SLOT.r).multiplyScalar(w.size).applyQuaternion(w.q).add(w.pos), m = mark(S, a, d, w.c && w.c.st !== 'gone' ? w.c.t : null), far = S.rr(6, 8.5), b = m ? V(m.x, m.y, m.z) : V(a.x + d.x * far, S.rr(8, 11), a.z + d.z * far), l = a.distanceTo(b);
-  S.rockets.push({ a, b, t: 0, d: m ? Math.max(.34, l / 12.5) : S.rr(.75, .95), up: m ? .35 + l * .07 : 1.2, pos: a.clone(), was: a.clone(), hue: i, cell: m && m.c, balloon: m && m.balloon, dir: d, sky: !m }); S.on('rocket', a, i, w);
+  seat(S, w); w.kick = Math.max(0, w.kick - .06); if (!w.lit || w.n >= SHOTS || S.t < w.lit + w.times[w.n] || w.pos.y < -4) return;
+  const i = w.order[w.n++], s = SLOTS[i], m = i < AIM ? w.aims[i] : null, a = V(s.dx * s.r, s.y, s.dz * s.r).multiplyScalar(w.size).applyQuaternion(w.q).add(w.pos), inside = w.c && w.c.st !== 'gone', b = V(), c1 = V(), c2 = V(); let d; w.full[i] = false; w.kick = 1; w.kx = s.dx * (m ? 1 : .35); w.kz = s.dz * (m ? 1 : .35);
+  if (m) { if (m.balloon) b.copy(m.balloon.up); else b.set(m.x, m.y, m.z); const x = b.x - a.x, z = b.z - a.z, l = Math.hypot(x, z) || 1, ux = x / l, uz = z / l, near = Math.min(2.4, l * .5); if (m.c) { const e = Math.min(reach(m.c, { x: ux, z: uz }) * .8, l * .3); b.x -= ux * e; b.z -= uz * e; }
+    c2.set(b.x - ux * near, b.y + (m.balloon ? -1.5 : 1.3), b.z - uz * near); if (inside) c1.set(a.x + s.dx * 3.2, a.y + 3.6, a.z + s.dz * 3.2); else c1.set(a.x + ux * .5, a.y + 7.5 + l * .3 + S.rr(-1, 1), a.z + uz * .5); d = .66 + l * .045; }
+  else { const t = w.n * 2.4 + S.rr(-.7, .7), out = S.rr(1, 5.4), h = Math.max(6, S.high * .8) + S.rr(0, 4);      // each to another side than the one before
+    b.set(a.x + Math.sin(t) * out, h, a.z - Math.cos(t) * out); if (inside) c1.set(a.x + s.dx * 2.6, a.y + 2.8, a.z + s.dz * 2.6); else c1.set(a.x, a.y + h * .5, a.z); c2.copy(b).setY(h - 1.5); d = S.rr(.6, .95); }
+  S.rockets.push({ a, b, c1, c2, t: 0, d, pos: a.clone(), was: a.clone(), hue: i, cell: m && m.c, balloon: m && m.balloon, dir: { x: s.dx, z: s.dz }, sky: !m, big: m ? 1 : S.rr(.7, 1.15) }); S.on('rocket', a, i, w);
 }
+function soar(r, u) { const v = 1 - u; r.pos.copy(r.a); if (!r.c1) return r.pos.lerp(r.b, u); return r.pos.multiplyScalar(v * v * v).addScaledVector(r.c1, 3 * v * v * u).addScaledVector(r.c2, 3 * v * u * u).addScaledVector(r.b, u * u * u); }
 
 /* ---------- one step ---------- */
 const heap = (S, x, z) => { const i = tile(x, z); return i < 0 ? 0 : S.pile[i] * .7; };                                            // how high the broken wood lies here
@@ -427,7 +444,7 @@ function step(S, dt = 1 / 60) {
 
   for (const g of S.guys) if (g.st === 'fly') { g.v.y -= CFG.G * dt; g.pos.addScaledVector(g.v, dt); if (S.t - g.t0 < 4) for (const e of S.cells) if (e.st === 'stand' && e !== g.skip && e.type !== 'rope' && Math.abs(g.pos.x - e.at.x) < e.hx + .3 && Math.abs(g.pos.z - e.at.z) < e.hz + .3) { const d = bump(e, _p.set(g.pos.x, g.pos.y + .3, g.pos.z), .25, g.v); if (!d) continue; g.pos.addScaledVector(_n, d); g.v.addScaledVector(_n, -1.5 * g.v.dot(_n)); if (_n.y > .5) { g.v.y = Math.max(g.v.y, 3); g.v.x += Math.sign(g.pos.x - e.at.x) * 1.2; g.v.z += Math.sign(g.pos.z - e.at.z) * 1.2; } }      // bounces off roofs and walls
     const on = Math.hypot(g.pos.x, g.pos.z) < S.isle; if (g.v.y < 0 && (g.pos.y < DEEP || (on && g.pos.y < .15 && g.pos.y > -1))) { g.st = 'out'; S.on('out', g); } }
-  for (const r of S.rockets) { r.t += dt / r.d; (r.was ||= r.pos.clone()).copy(r.pos); if (r.balloon && !r.balloon.gone) r.b.copy(r.balloon.up); const u = Math.min(1, r.t); r.pos.copy(r.a).lerp(r.b, u); r.pos.y += Math.sin(u * Math.PI) * r.up; if (u === 1) { S.on('burst', r); if (r.balloon) pop(S, r.balloon); if (r.cell) lightSide(S, r.cell, { x: -r.dir.x, z: -r.dir.z }); if (!r.sky) ignite(S, r.b.x, r.b.y, r.b.z, 1.25); } } S.rockets = S.rockets.filter(r => r.t < 1);
+  for (const r of S.rockets) { r.t += dt / r.d; (r.was ||= r.pos.clone()).copy(r.pos); if (r.balloon && !r.balloon.gone) r.b.copy(r.balloon.up); const u = Math.min(1, r.t); soar(r, u); if (u === 1) { S.on('burst', r); if (r.balloon) pop(S, r.balloon); if (r.cell && !r.cell.lit) lightSide(S, r.cell, { x: -r.dir.x, z: -r.dir.z }); if (!r.sky) ignite(S, r.b.x, r.b.y, r.b.z, 1.25); } } S.rockets = S.rockets.filter(r => r.t < 1);
   for (const w of S.works) fireworks(S, w);
   for (const p of S.patches) if (beat) ignite(S, p.x, .3, p.z, p.r); S.patches = S.patches.filter(p => p.end > t);
   if (!S.last && S.left > 0 && S.guys.every(g => g.st === 'fly' || g.st === 'out' || (g.cell && g.cell.st !== 'stand' && g.cell.st !== 'float'))) { S.last = true; S.on('last'); }
@@ -465,9 +482,9 @@ function bounce(S, k) {
 function turn(q, w, dt) { const a = w.length() * dt; if (a > 1e-5) q.premultiply(_q2.setFromAxisAngle(_b.copy(w).normalize(), a)); }
 /* Can anything still happen without another fireball? */
 function busy(S) {
-  return !!(S.throws.length || S.late.length || S.chunks.length || S.free.some(c => c.pos.y > -4) || S.rockets.length || S.works.some(w => w.lit && w.n < HOURS && w.pos.y > -4) || S.patches.length) || S.cells.some(c => (c.st === 'stand' && c.lit) || c.st === 'stub') || S.props.some(p => p.lit && !p.gone) ||
+  return !!(S.throws.length || S.late.length || S.chunks.length || S.free.some(c => c.pos.y > -4) || S.rockets.length || S.works.some(w => w.lit && w.n < SHOTS && w.pos.y > -4) || S.patches.length) || S.cells.some(c => (c.st === 'stand' && c.lit) || c.st === 'stub') || S.props.some(p => p.lit && !p.gone) ||
     S.bridges.some(b => !b.cut && b.segs.some(k => k.lit)) || S.loose.some(k => k.fire && k.st !== 'lost' && k.pos.y > -4) || S.guys.some(g => g.st === 'fly' && g.pos.y > -4);
 }
-root.Burn = { CFG, SLOT, hour, KIND, make, step, busy, throwAt, ignite, boom, lightAll, later, balance, burns };
+root.Burn = { CFG, SLOTS, SHOTS, KIND, make, step, busy, throwAt, ignite, boom, lightAll, later, balance, burns };
 if (typeof module !== 'undefined' && module.exports) module.exports = root.Burn;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

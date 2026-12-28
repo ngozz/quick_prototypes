@@ -65,7 +65,7 @@ const LEVELS = [
       at(-1.9, 4.6).legs('straw', [[1.1, 0]], 1.4).legs('col', [[-.5, .6], [-.5, -.6]], 1.4).up(1.4).deck(1.6, 1).brick(1.4, .9, { n: 3 }).roof(1.7, 1.2, 'teal', { turn: true, h: 1 }),
       at(2.3, 4.7).room(.9, .9, {}).room(.9, .9, { n: 1 }).deck(1.2, 1.1, { rail: true, n: 2 })],
     props: [['barrel', -3.8, 2.2], ['works', .1, 3.9], ['hay', .2, 6.3], ['tree', -5.6, 1.2], ['tree', 5.6, 1.4], ['tree', 4.6, 4.7], ['tree', -4.8, 4.6]], guys: [[-.6, 1.4], [1.1, 1], [.7, 2.8]] },
-  { name: 'Firework night', m: 3, isle: 6.8, tip: 'Twelve rockets, twelve directions',
+  { name: 'Firework night', m: 3, isle: 6.8, tip: 'Fireworks reach every side',
     builds: [
       at(0, -3.8).base(1.3, 1, 1).legs('straw', [[0, 0]], 1.8).up(1.8).deck(1.9, 1.3).brick(1.7, 1.1, { n: 4 }).roof(2.1, 1.5, 'plum', { h: 1.5 }),
       at(-3.4, -.5).room(.9, .9, { trim: 'red' }).legs('straw', [[0, 0]], 1.4).up(1.4).deck(1.15, 1).brick(1, .9, { n: 2 }).roof(1.4, 1.2, 'red'),

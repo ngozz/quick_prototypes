@@ -35,16 +35,17 @@ const GRAIN = canvasTex(256, 64, (x, w, h) => { x.fillStyle = '#fff'; x.fillRect
 const inst = (geo, mat, n, shadow) => { const m = new T.InstancedMesh(geo, mat, n); m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.setColorAt(0, C3(0xffffff)); m.instanceColor.setUsage(T.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.castShadow = m.receiveShadow = !!shadow; sc.add(m); return m; };
 /* Every wooden or stone piece is one box or drum with soft edges. bev says how a corner moves inwards, so the edge stays equally round on long and short pieces.
    ex: what it is made of (0 wood, 1 stone, 2 roof, 3 straw and bands), how much narrower the top is, edge size, a random number */
-const MAXP = 700, MAXR = 160, SOOT = [0, 1, 2, 3].map(() => new T.Vector4()), sootA = [0, 0, 0, 0], LOOK = { soot: { value: SOOT }, sootA: { value: sootA }, grain: { value: GRAIN } };
+const MAXP = 700, MAXR = 160, SOOT = [0, 1, 2, 3].map(() => new T.Vector4()), sootA = [0, 0, 0, 0], LOOK = { soot: { value: SOOT }, sootA: { value: sootA }, grain: { value: GRAIN }, time: { value: 0 } };
 const VERT = `attribute vec3 bev;attribute vec4 ex;varying vec3 vP,vS,vW;varying vec2 vG;varying vec3 vE;
 vec3 sizeOf(){return vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));}
 vec3 shape(vec3 s){vec3 p=position;p.x*=1.-ex.y*(position.y+.5);return p+bev*min(ex.z,.3*min(s.x,min(s.y,s.z)))/max(s,vec3(1e-4));}\n`;
 const soft = (m, depth) => { m.onBeforeCompile = s => { Object.assign(s.uniforms, LOOK); s.vertexShader = VERT + s.vertexShader.replace('#include <beginnormal_vertex>', depth ? '#include <beginnormal_vertex>' : 'vec3 objectNormal=normal*sizeOf();').replace('#include <begin_vertex>', depth ? 'vec3 transformed=shape(sizeOf());' : `vec3 sz=sizeOf(),transformed=shape(sz);vP=transformed;vS=sz;vE=vec3(ex.x,ex.w,abs(normal.y));vec3 q=transformed*sz;
 vG=uv.x>-.5?vec2(q.y,uv.x*3.):sz.x>=sz.y&&sz.x>=sz.z?vec2(q.x,q.y+q.z):sz.y>=sz.z?vec2(q.y,q.x+q.z):vec2(q.z,q.x+q.y);vW=(instanceMatrix*vec4(transformed,1.)).xyz;`);
-  if (!depth) s.fragmentShader = `uniform vec4 soot[4];uniform float sootA[4];uniform sampler2D grain;varying vec3 vP,vS,vW;varying vec2 vG;varying vec3 vE;\n` + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  if (!depth) s.fragmentShader = `uniform vec4 soot[4];uniform float sootA[4];uniform sampler2D grain;uniform float time;varying vec3 vP,vS,vW;varying vec2 vG;varying vec3 vE;\n` + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
 float g=texture2D(grain,vec2(vG.x*.3+vE.y*7.,vG.y*.8+vE.y*3.)).r;
 if(vE.x<.5)diffuseColor.rgb*=mix(1.,g,.9);else if(vE.x<2.5){diffuseColor.rgb*=mix(1.,g,.25);float n=max(1.,floor(vS.y/(vE.x<1.5?.21:.24)+.5)),q=(vP.y+.5)*n,d=abs(fract(q+.5)-.5)*vS.y/n,w=fwidth(vP.y)*vS.y;
 if(q>.5&&q<n-.5&&vE.z<.6)diffuseColor.rgb*=1.-(vE.x<1.5?.3:.2)*(1.-smoothstep(.004,.012+w*1.2,d))*clamp(.03/max(w,.001),0.,1.);}
+else if(vE.x>4.5){float a=atan(vP.z,vP.x),l=.27+.035*sin(a*3.+time*2.2+vE.y*20.)+.02*sin(a*5.-time*3.1),d=vP.y-l,w=fwidth(vP.y);vec3 c=diffuseColor.rgb*(.8+.5*smoothstep(-.5,.27,vP.y))+vec3(.05,.12,.12)*smoothstep(.55,.95,sin(a*4.+sin(vP.y*9.-time*1.5)*1.1+vE.y*9.));c=mix(c,vec3(.72,.93,1.),smoothstep(-.075-w,-.075+w,d));diffuseColor.rgb=mix(c,vec3(.30,.42,.60),smoothstep(-w,w,d));}
 else if(vE.x>3.5){float s=sin((vP.x+vP.y*1.7+vP.z)*9.+vE.y*20.);diffuseColor.rgb*=.9+.16*smoothstep(.2,.9,s);diffuseColor.rgb+=vec3(.10,.13,.16)*smoothstep(.75,1.,s);}
 else diffuseColor.rgb*=mix(1.,g,.55);
 for(int i=0;i<4;i++){if(sootA[i]<=0.)continue;vec3 r=(vW-soot[i].xyz)/soot[i].w;float l=length(r);if(l>1.3)continue;vec3 u=r/max(l,.01);float e=.78+.12*sin(u.x*9.+soot[i].w*50.)*sin(u.y*8.+2.)+.1*sin(u.y*15.+u.x*11.+u.z*7.);float k=1.-smoothstep(e*.45,e*1.15,l);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.012,.01,.016),k*sootA[i]);}`).replace('#include <emissivemap_fragment>', 'if(vE.x>2.5)totalEmissiveRadiance+=diffuseColor.rgb*.42;'); }; m.customProgramCacheKey = () => 'soft' + !!depth; return m; };
@@ -103,7 +104,7 @@ const drumsF = inst(propG.drum, new T.MeshLambertMaterial({ vertexColors: true }
 const ROCKET = [0xff3f7f, 0x2fd0ff, 0xffd02a, 0x4be36b, 0xa864ff, 0xff8a2a].map(C3);
 
 /* ---------- game state ---------- */
-const PAL = { wood: 0xce8e58, dark: 0xad6f42, stone: 0x9c96ae, sill: 0xb5aecb, straw: 0xffb60a, band: 0xd61a1a, red: 0xd92a3c, teal: 0x1ba6c2, plum: 0x7446e6, ice: 0xa9ecff, water: 0x2f86ff }, COL = {}; for (const k in PAL) COL[k] = C3(PAL[k]); const CHAR = C3(0x1a1218), MADE = { stone: 1, sill: 1, red: 2, teal: 2, plum: 2, straw: 3, band: 3, ice: 4, water: 4 };
+const PAL = { wood: 0xce8e58, dark: 0xad6f42, stone: 0x9c96ae, sill: 0xb5aecb, straw: 0xffb60a, band: 0xd61a1a, red: 0xd92a3c, teal: 0x1ba6c2, plum: 0x7446e6, ice: 0xa9ecff, water: 0x2f86ff }, COL = {}; for (const k in PAL) COL[k] = C3(PAL[k]); const CHAR = C3(0x1a1218), MADE = { stone: 1, sill: 1, red: 2, teal: 2, plum: 2, straw: 3, band: 3, ice: 4, water: 5 };
 const saved = JSON.parse(localStorage.getItem('burn_down') || '{"at":0,"best":{}}'), save = () => localStorage.setItem('burn_down', JSON.stringify(saved));
 let stone = [], S, n = cl(saved.at, 0, LEVELS.length - 1), state = 'play', slow = 1, slowT = 0, shake = 0, clock = 0, waitT = 0, yaw = 0, yawTo = 0, zoom = 1, look = V(0, 0, 0), focus = V(), popped = 0, dist = 30, midY = 3, show = 0, zoomIn = 1;
 const on = (k, a, b, c) => ({
@@ -120,13 +121,13 @@ const on = (k, a, b, c) => ({
   drip(c2, k) { if (k > .1) { sfx.drip(); for (let i = 0; i < 7; i++) smoke(c2.pos.x + rr(-.3, .3), c2.pos.y + rr(-.5, .5), c2.pos.z + rr(-.3, .3), rr(.35, .6), STEAM, .55, 1.6, .9, .5); } if (R() < k * 9) for (let i = 0; i < 3; i++) spark(c2.pos.x + rr(-.3, .3), c2.pos.y + rr(-1, .6) * c2.hy, c2.pos.z + rr(-.3, .3), 1.2, WATER, .13, .5, 11); },
   melted(c2) { sfx.shatter(); for (let i = 0; i < 26; i++) spark(c2.pos.x, c2.pos.y, c2.pos.z, 6, WATER, .16, .8, 11); for (let i = 0; i < 8; i++) smoke(c2.pos.x, c2.pos.y, c2.pos.z, .7, STEAM, .5, 1.4, 1, 1.2); },
   steam(p) { for (let i = 0; i < 9; i++) smoke(p.x + rr(-.8, .8), p.y + rr(-.5, .5), p.z + rr(-.8, .8), rr(.8, 1.4), STEAM, .5, 2.2, 1.6, .8); },
-  splash(p) { sfx.splash(); shake = Math.max(shake, .4); buzz(25); for (let i = 0; i < 90; i++) spark(p.x, p.y + .3, p.z, 9, WATER, rr(.16, .3), 1.2, 13); for (let i = 0; i < 16; i++) smoke(p.x + rr(-1, 1), p.y + rr(-.5, .5), p.z + rr(-1, 1), rr(1.2, 2), STEAM, .5, 2, 1.6, 2.6); if (state === 'play') tell('The water put the fire out', 1.8); },
+  splash(p, c2) { sfx.splash(); shake = Math.max(shake, .4); buzz(25); spill(p, c2); if (state === 'play' && p.y > -.5) tell('The water put the fire out', 1.8); },
   bomb(p) { shake = Math.max(shake, .75); sfx.boom(); buzz(45); flash.push({ x: p.x, y: p.y, z: p.z, t: 0, s: .8 }); if (p.y < 2) scorch(p.x, p.z, 2.2, .6); for (let i = 0; i < 26; i++) flame(p.x + rr(-.8, .8), p.y + rr(-.3, .9), p.z + rr(-.8, .8), rr(.4, .8), 2.8); for (let i = 0; i < 34; i++) spark(p.x, p.y, p.z, 10, HOT, .16, 1); for (let i = 0; i < 9; i++) smoke(p.x + rr(-.8, .8), p.y, p.z + rr(-.8, .8), rr(1.2, 2), SMOG, .5, 2.2, 1.8, 1.8); },
   popped(b) { sfx.balloon(); shake = Math.max(shake, .3); buzz(20); const h = AIR[b.i % 3]; for (let i = 0; i < 34; i++) SHRED.push({ x: b.up.x + rr(-.5, .5), y: b.up.y + rr(-.6, .6), z: b.up.z + rr(-.5, .5), vx: rr(-4, 4), vy: rr(-1, 5), vz: rr(-4, 4), a: R() * 6, w: rr(-9, 9), s: rr(.12, .3), c: h[i % 2], t: 0 }); for (let i = 0; i < 16; i++) flame(b.up.x + rr(-.5, .5), b.up.y - .6 + rr(-.4, .4), b.up.z + rr(-.5, .5), rr(.3, .55), 1.6); },
   fuse(w) { sfx.fuse(); }, whoosh() { sfx.whoosh(); },
-  rocket(p, i, w) { sfx.whoosh(); buzz(6); shake = Math.max(shake, .1); const d = B.hour(i); for (let k = 0; k < 5; k++) smoke(p.x - d.x * .2, p.y - .1, p.z - d.z * .2, rr(.35, .6), DUST, .5, .7, .8, .6); for (let k = 0; k < 9; k++) spark(p.x, p.y, p.z, 4, HOT, .12, .4, 4); },
+  rocket(p, i, w) { sfx.whoosh(); buzz(6); shake = Math.max(shake, .1); const d = B.SLOTS[i]; for (let k = 0; k < 5; k++) smoke(p.x - d.dx * .2, p.y - .1, p.z - d.dz * .2, rr(.35, .6), DUST, .5, .7, .8, .6); for (let k = 0; k < 9; k++) spark(p.x, p.y, p.z, 4, HOT, .12, .4, 4); },
   burst(r) {                                                                     // a round star with a second colour inside. The ones in the sky are bigger and hang longer
-    sfx.pop(); const c2 = RAIN[r.hue % RAIN.length], c3 = RAIN[(r.hue + 2) % RAIN.length], big = r.sky ? 1 : 0, N = big ? 44 : 26, v = big ? 6.4 : 5; shake = Math.max(shake, big ? .06 : .18); flash.push({ x: r.b.x, y: r.b.y, z: r.b.z, t: 0, c: c2, s: big ? .75 : .6 });
+    sfx.pop(); const c2 = RAIN[r.hue % RAIN.length], c3 = RAIN[(r.hue + 2) % RAIN.length], big = r.sky ? r.big || 1 : 0, N = big ? 40 * big | 0 : 26, v = big ? 6.2 * big : 5; shake = Math.max(shake, big ? .06 : .18); flash.push({ x: r.b.x, y: r.b.y, z: r.b.z, t: 0, c: c2, s: big ? .75 : .6 });
     for (let i = 0; i < N; i++) { if (SP.length > 640) break; const y = 1 - (i + .5) / N * 2, a = i * 2.4, k = Math.sqrt(1 - y * y), u = v * (i % 3 ? 1 : .52) * rr(.92, 1.06); SP.push({ x: r.b.x, y: r.b.y, z: r.b.z, vx: Math.cos(a) * k * u, vy: y * u, vz: Math.sin(a) * k * u, c: i % 3 ? c2 : c3, s: big ? .2 : .17, t: 0, d: (big ? 1.5 : 1) * rr(.8, 1.1), g: 3.2, drag: 1.7 }); } },
   fling() { popped++; sfx.ninja(popped); hud(true); },
   out(g) { if (g.pos.y > -1) for (let i = 0; i < 7; i++) smoke(g.pos.x + rr(-.2, .2), .3, g.pos.z + rr(-.2, .2), .7, [.75, .95, .88], .7, 1.4, .6, 1.3); },
@@ -134,6 +135,43 @@ const on = (k, a, b, c) => ({
   last() { slowT = calm ? 0 : 1.5; wide = true; },                               // the end begins: slower, and the camera steps back to show all of it
 })[k]?.(a, b, c);
 const flash = [], soots = [], ash = [];
+
+/* ---------- water from a broken tank ----------
+   Round drops burst out and pour down, puddles spread on what is below and soak away. A puddle on a deck ends at its edges, where the water runs over and down to the ground */
+const DROPS = [], POOLS = [], MAXD = 260, MAXW = 10;
+const dropM = inst(new T.SphereGeometry(1, 10, 8), new T.MeshLambertMaterial({ color: 0xffffff, emissive: 0x1a62d8, emissiveIntensity: .75 }), MAXD), BLUE = [0x2f8dff, 0x58b4ff, 0xa6e2ff].map(C3);
+const poolG = new T.InstancedBufferGeometry(); { const g = new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2); poolG.index = g.index; poolG.setAttribute('position', g.attributes.position); for (const [k, m] of [['at', 4], ['clip', 4], ['go', 4]]) poolG.setAttribute(k, new T.InstancedBufferAttribute(new Float32Array(MAXW * m), m).setUsage(T.DynamicDrawUsage)); poolG.instanceCount = 0; }
+/* at: middle and full size, clip: middle and half size of the deck it lies on, go: how far spread, how dry, random number, damp mark */
+const poolM = new T.Mesh(poolG, new T.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { time: LOOK.time, isle: { value: 8 } },
+  vertexShader: 'attribute vec4 at,clip,go;varying vec2 u,w;varying vec4 c,g;void main(){u=position.xz*1.25;c=clip;g=go;vec3 p=vec3(at.x+u.x*at.w,at.y,at.z+u.y*at.w);w=p.xz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}',
+  fragmentShader: `uniform float time,isle;varying vec2 u,w;varying vec4 c,g;void main(){vec2 e=c.zw-abs(w-c.xy);if(min(e.x,e.y)<0.||length(w)>isle-.03)discard;
+float a=atan(u.y,u.x),b=1.+.09*sin(a*3.+g.z*7.)+.07*sin(a*5.+g.z*17.)+.04*sin(a*8.-g.z*5.),l=length(u)/b,f=fwidth(l)+.004,r=g.x*(1.-.75*g.y),wet=1.-smoothstep(r-f,r+f,l),damp=(1.-smoothstep(g.x*.9,g.x,l))*g.w;
+float q=r-l,rim=1.-smoothstep(.03,.075,abs(q-.05)),v=sin(w.x*3.1+time*1.7+sin(w.y*2.7+time)*1.3)*sin(w.y*3.7-time*1.3+g.z*9.);vec3 k=mix(vec3(.02,.17,.72),vec3(.05,.36,.98),smoothstep(-.5,.7,v));k=mix(k,vec3(.55,.86,1.),max(rim*.75,smoothstep(.62,.72,v)*.8));
+float al=wet*.88*(1.-smoothstep(.8,1.,g.y));gl_FragColor=vec4(mix(vec3(.015,.05,.12),k,al/max(.001,al+damp*(1.-al))),al+damp*(1.-al));
+#include <colorspace_fragment>
+}` })); poolM.frustumCulled = false; poolM.renderOrder = 1; sc.add(poolM);
+/* The top of what is below a point: a part, the ground, or nothing past the rim */
+function below(x, y, z) { let top = Math.hypot(x, z) < isle.r ? 0 : -99, c = null; for (const e of S.cells) if (e.st === 'stand' && e.type !== 'rope' && e.top < y + .1 && e.top > top && Math.abs(x - e.at.x) < e.hx && Math.abs(z - e.at.z) < e.hz) { top = e.top; c = e; } return { top, c }; }
+const wetDrop = (x, y, z, vx, vy, vz, s) => { if (DROPS.length < MAXD) DROPS.push({ x, y, z, vx, vy, vz, s, c: BLUE[R() * 3 | 0], t: 0 }); };
+const pool = (x, y, z, r, c, wait = 0) => { if (POOLS.length >= MAXW) POOLS.shift(); POOLS.push({ x, y, z, r, c, t: -wait, id: R(), run: 0 }); };
+function spill(p, c) {
+  const v = c.v; for (let i = 0; i < 110; i++) { const a = R() * 6.3, d = Math.sqrt(R()) * c.hx, k = rr(.6, 4.4); wetDrop(p.x + Math.cos(a) * d, p.y + rr(-.9, .8) * c.hy, p.z + Math.sin(a) * d, Math.cos(a) * k + v.x * .3, rr(-.5, 5.2) + Math.max(0, v.y) * .3, Math.sin(a) * k + v.z * .3, rr(.07, .21)); }
+  for (let i = 0; i < 34; i++) spark(p.x, p.y + .2, p.z, 7, WATER, rr(.12, .22), .8, 13); for (let i = 0; i < 9; i++) smoke(p.x + rr(-.8, .8), p.y + rr(-.4, .4), p.z + rr(-.8, .8), rr(.8, 1.4), STEAM, .28, 1.2, 1.1, 2);
+  if (p.y < -.5) return; const s = below(p.x, p.y - c.hy * .5, p.z); if (s.top < -1) return; const e = s.c;
+  if (!e) return pool(p.x, .02, p.z, 2.3, null, .08); if (e.type !== 'roof') pool(p.x, e.top + .02, p.z, 1.9, e, .05);
+  const t = e.t, x = p.x - t.cells[0].at.x, dx = Math.sin(yaw), dz = Math.cos(yaw), far = Math.max(...t.cells.map(q => q.st === 'stand' && q.y0 < 1.5 ? Math.abs(q.at.x - p.x) * Math.abs(dx) + Math.abs(q.at.z - p.z) * Math.abs(dz) + Math.abs(dx) * q.hx + Math.abs(dz) * q.hz : 0)) + .7, gx = p.x + dx * far + (x ? Math.sign(x) * dz * .4 : 0), gz = p.z + dz * far; if (Math.hypot(gx, gz) < isle.r - .4) pool(gx, .02, gz, 1.7, null, .45);      // what runs over the edge gathers in front of the building
+}
+function drawWater(dt) {
+  LOOK.time.value = clock; let n = 0, i = 0; const A = poolG.attributes;
+  for (let j = DROPS.length; j--;) { const f = DROPS[j]; f.t += dt; f.vy -= 15 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; const s = f.vy < 0 && f.y < 14 ? below(f.x, f.y - f.vy * dt * 1.5, f.z) : null;
+    if (f.t > 3 || f.y < -14 || (s && f.y < s.top + .04)) { if (s && s.top > -1 && R() < .3) for (let q = 0; q < 2; q++) spark(f.x, s.top + .08, f.z, 1.7, WATER, .08, .35, 9); DROPS[j] = DROPS[DROPS.length - 1]; DROPS.pop(); } }
+  for (const f of DROPS) { const l = Math.hypot(f.vx, f.vy, f.vz), k = 1 + Math.min(1.1, l * .09), w = f.s / Math.sqrt(k); _m.compose(_v.set(f.x, f.y, f.z), _q.setFromUnitVectors(UP, l > .1 ? _r.set(f.vx / l, f.vy / l, f.vz / l) : UP), _s.set(w, f.s * k, w)); dropM.setMatrixAt(n, _m); dropM.setColorAt(n++, f.c); }
+  dropM.count = n; dropM.instanceMatrix.needsUpdate = dropM.instanceColor.needsUpdate = true;
+  for (let j = POOLS.length; j--;) { const f = POOLS[j], c = f.c; f.t += dt; if (c && c.st !== 'stand') { if (f.t > 0 && f.t < 3) for (let q = 0; q < 14; q++) wetDrop(f.x + rr(-1, 1), c.pos.y + .2, f.z + rr(-.8, .8), rr(-1, 1), rr(-1, 1), rr(-1, 1), rr(.05, .12)); POOLS.splice(j, 1); continue; } if (f.t > 6) { POOLS.splice(j, 1); continue; } if (f.t < 0) continue;
+    const go = 1 - Math.pow(1 - Math.min(1, f.t / .75), 3), dry = cl((f.t - 1.5) / 2.3, 0, 1); if (c && f.t < 1.3) for (f.run += dt * 75; f.run > 1; f.run--) { const a = R() * 6.3, x = f.x + Math.cos(a) * f.r * go, z = f.z + Math.sin(a) * f.r * go, ex = Math.abs(x - c.at.x) - c.hx, ez = Math.abs(z - c.at.z) - c.hz; if (ex < 0 && ez < 0) continue; wetDrop(cl(x, c.at.x - c.hx - .1, c.at.x + c.hx + .1), f.y - .08, cl(z, c.at.z - c.hz - .1, c.at.z + c.hz + .1), Math.cos(a) * .7, 0, Math.sin(a) * .7, rr(.06, .14)); }
+    A.at.array.set([f.x, f.y, f.z, f.r], i * 4); A.clip.array.set(c ? [c.at.x, c.at.z, c.hx, c.hz] : [0, 0, 99, 99], i * 4); A.go.array.set([go, dry, f.id, .4 * go * (1 - cl((f.t - 3.4) / 2.4, 0, 1))], i * 4); i++; }
+  poolG.instanceCount = i; poolM.visible = i > 0; poolM.material.uniforms.isle.value = isle.r; A.at.needsUpdate = A.clip.needsUpdate = A.go.needsUpdate = true;
+}
 /* Black ash on stone: a mark painted onto whatever stone is within reach of the hit, so it wraps around edges and never hangs in the air. It moves with the piece it hit and is gone after about 3 seconds */
 function sooty(q) {
   const k = q.piece; if (k && k.st !== 'lost') { if (soots.length > 3) soots.shift(); soots.push({ k, c: k.c, p: V(q.x, q.y, q.z).sub(k.pos).applyQuaternion(_q.copy(k.q).invert()), r: rr(.72, .82), t: 0 }); }
@@ -147,7 +185,7 @@ let stage = 0, before = 0, ahead = 0, fly = 0, lift = 0;
 const heads = L => L.builds.flat().reduce((a, o) => a + (o.n || 0), 0) + (L.guys || []).length + (L.balloons || []).reduce((a, b) => a + (b.n || 2), 0);
 function start(i, keep, st = 0, left = 0) {
   n = i; saved.at = i; save(); const Lv = LEVELS[i], all = Lv.stages, L = all ? { ...all[st], m: st ? left : Lv.m } : Lv; stage = st; if (!st) { before = 0; lift = 0; } ahead = all ? all.slice(st + 1).reduce((a, q) => a + heads(q), 0) : 0; S = B.make(L, 1 + (R() * 1e6 | 0), on); state = 'play'; wide = false; slow = 1; slowT = 0; shake = 0; waitT = 0; popped = 0; FL.length = SM.length = SP.length = flash.length = 0; if (!keep) { yaw = yawTo = 0; if (!manual && !calm) { yaw = -.7; intro = 1.6; } }
-  makeIsle(L.isle); soots.length = ash.length = 0; let a = 0, b = 0; for (const k of S.planks) { k.done = false; k.m = k.round ? drums : planks; k.i = k.round ? b++ : a++; k.m.geometry.attributes.ex.array.set([MADE[k.col] || 0, k.tp || 0, k.round ? .05 : .045, R()], k.i * 4); } planks.count = a; drums.count = b; planks.geometry.attributes.ex.needsUpdate = drums.geometry.attributes.ex.needsUpdate = true; stone = S.cells.filter(c => c.type === 'brick');
+  makeIsle(L.isle); soots.length = ash.length = DROPS.length = POOLS.length = 0; let a = 0, b = 0; for (const k of S.planks) { k.done = false; k.m = k.round ? drums : planks; k.i = k.round ? b++ : a++; k.m.geometry.attributes.ex.array.set([MADE[k.col] || 0, k.tp || 0, k.round ? .05 : .045, R()], k.i * 4); } planks.count = a; drums.count = b; planks.geometry.attributes.ex.needsUpdate = drums.geometry.attributes.ex.needsUpdate = true; stone = S.cells.filter(c => c.type === 'brick');
   for (const p of propM) { sc.remove(p.m); p.m.material.dispose(); }
   propM = S.props.filter(p => p.kind !== 'works').map(p => { const m = new T.Mesh(propG[p.kind], new T.MeshLambertMaterial({ vertexColors: true })); m.position.set(p.x, 0, p.z); m.rotation.y = p.turn = R() * 6; if (p.kind === 'tree') m.scale.setScalar(p.s * .9); m.castShadow = true; sc.add(m); return { m, p }; });
   for (const c of S.cells) if (c.load === 'b') { const m = new T.Mesh(propG.barrel, new T.MeshLambertMaterial({ vertexColors: true })); m.castShadow = true; sc.add(m); propM.push({ m, c }); }
@@ -240,8 +278,8 @@ function drawPlanks(dt) {
   const dirty = new Set();
   S.planks.forEach((k, i) => {
     const c = k.st === 'cell' ? k.c : null, fire = c ? c.fire : k.fire || k.lit; if (fire) k.char = Math.min(1, k.char + dt * .32);
-    if (k.done && !fire && !(c && c.st !== 'stand') && k.st !== 'fly' && k.col !== 'ice') { if (k.wasHot) { k.wasHot = false; } else return; }
-    if (k.st === 'lost') _m.makeScale(0, 0, 0); else { _s.copy(k.h).multiplyScalar(2); if (k.col === 'ice') { if (c) { const w = 1 - .5 * Math.min(1, c.melt || 0); _s.x *= w; _s.z *= w; } else _s.multiplyScalar(Math.max(0, 1 - Math.max(0, S.t - k.t0 - .6) / 3.4)); } _m.compose(k.pos, k.q, _s); } k.m.setMatrixAt(k.i, _m); dirty.add(k.m);
+    if (k.done && !fire && !(c && c.st !== 'stand') && k.st !== 'fly' && k.col !== 'ice' && (k.st !== 'lost' || k.hid)) { if (k.wasHot) { k.wasHot = false; } else return; }
+    if (k.st === 'lost') { _m.makeScale(0, 0, 0); k.hid = true; } else { _s.copy(k.h).multiplyScalar(2); if (k.col === 'ice') { if (c) { const w = 1 - .5 * Math.min(1, c.melt || 0); _s.x *= w; _s.z *= w; } else _s.multiplyScalar(Math.max(0, 1 - Math.max(0, S.t - k.t0 - .6) / 3.4)); } _m.compose(k.pos, k.q, _s); } k.m.setMatrixAt(k.i, _m); dirty.add(k.m);
     _c.copy(COL[k.col]).multiplyScalar(.62 + k.tint * .38); if (k.char) { _c.lerp(CHAR, k.char * .92); if (fire) { const g = (.35 + .3 * Math.sin(clock * 9 + i * 1.7)) * Math.min(1, k.char * 3); _c.r += g * 1.5; _c.g += g * .42; _c.b += g * .06; } } k.m.setColorAt(k.i, _c); k.wasHot = !!fire; k.done = true;
   });
   for (const m of dirty) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
@@ -281,9 +319,9 @@ function emit(dt) {                                                             
 /* The firework drums: rockets stand in their places until they fly, the drum kicks back at every shot, then stays behind, black and smoking */
 function drawWorks(dt) {
   let d = 0, k = 0; const p = V(), q = new T.Quaternion(), dir = V();
-  for (const w of S.works) { if (w.pos.y < -30) continue; const on = w.lit && w.n < 12, tr = on ? .02 + (w.n ? 0 : (S.t - w.lit) * .12) : 0, kick = w.kick * w.kick;
-    q.copy(w.q); if (kick > .01) q.premultiply(_q.setFromAxisAngle(_v.set(-w.kz, 0, w.kx), kick * .3)); p.copy(w.pos); p.x += rr(-tr, tr) - w.kx * kick * .1; p.z += rr(-tr, tr) - w.kz * kick * .1; _m.compose(p, q, _s.set(w.size * (1 + kick * .1), w.size * (1 - kick * .16), w.size * (1 + kick * .1))); drumsF.setMatrixAt(d, _m); drumsF.setColorAt(d++, _c.setRGB(1, 1, 1).lerp(CHAR, w.n / 12 * .8));
-    for (let i = 0; i < 12; i++) if (w.full[i]) { const h = B.hour(i), next = on && w.order[w.n] === i, j = next ? .025 : 0; _q.setFromUnitVectors(UP, dir.set(h.x * Math.sin(B.SLOT.lean), Math.cos(B.SLOT.lean), h.z * Math.sin(B.SLOT.lean))).premultiply(q); _v.set(h.x * B.SLOT.r + rr(-j, j), B.SLOT.y + rr(-j, j), h.z * B.SLOT.r + rr(-j, j)).multiplyScalar(w.size).applyQuaternion(q).add(p); if (next && R() < dt * 70) spark(_v.x, _v.y - .15, _v.z, 1.6, HOT, .1, .3, 5); _m.compose(_v, _q, _s.setScalar(w.size)); sticks.setMatrixAt(k, _m); sticks.setColorAt(k++, ROCKET[i % 6]); }
+  for (const w of S.works) { if (w.pos.y < -30) continue; const on = w.lit && w.n < B.SHOTS, tr = on ? .02 + (w.n ? 0 : (S.t - w.lit) * .12) : 0, kick = w.kick * w.kick;
+    q.copy(w.q); if (kick > .01) q.premultiply(_q.setFromAxisAngle(_v.set(-w.kz, 0, w.kx), kick * .3)); p.copy(w.pos); p.x += rr(-tr, tr) - w.kx * kick * .1; p.z += rr(-tr, tr) - w.kz * kick * .1; _m.compose(p, q, _s.set(w.size * (1 + kick * .1), w.size * (1 - kick * .16), w.size * (1 + kick * .1))); drumsF.setMatrixAt(d, _m); drumsF.setColorAt(d++, _c.setRGB(1, 1, 1).lerp(CHAR, w.n / B.SHOTS * .8));
+    for (let i = 0; i < B.SHOTS; i++) if (w.full[i]) { const h = B.SLOTS[i], next = on && w.order[w.n] === i, j = next ? .025 : 0; _q.setFromUnitVectors(UP, dir.set(h.dx * Math.sin(h.lean), Math.cos(h.lean), h.dz * Math.sin(h.lean))).premultiply(q); _v.set(h.dx * h.r + rr(-j, j), h.y + rr(-j, j), h.dz * h.r + rr(-j, j)).multiplyScalar(w.size).applyQuaternion(q).add(p); if (next && R() < dt * 70) spark(_v.x, _v.y - .15, _v.z, 1.6, HOT, .1, .3, 5); _m.compose(_v, _q, _s.setScalar(w.size)); sticks.setMatrixAt(k, _m); sticks.setColorAt(k++, ROCKET[i % 6]); }
     if (on) { _v.set(0, .55 * w.size, 0).applyQuaternion(q).add(p); for (let n = dt * 90; n > R(); n--) spark(_v.x, _v.y, _v.z, rr(2, 4.5), R() < .7 ? HOT : pick(RAIN), .1, .5, 9); glow.put(_v.x, _v.y, _v.z, 1.8, 1.5, .8, .3, .4); } else if (w.lit && S.t - w.lit < 7 && R() < dt * 7) smoke(p.x, p.y + .5, p.z, rr(.35, .6), SMOG, .4, 1.6, 1.6, .3); }
   for (const r of S.rockets) if (k < 130) { dir.copy(r.pos).sub(r.was || r.a); if (dir.lengthSq() < 1e-6) dir.copy(r.b).sub(r.a); _m.compose(r.pos, _q.setFromUnitVectors(UP, dir.normalize()), _s.setScalar(1.1)); sticks.setMatrixAt(k, _m); sticks.setColorAt(k++, ROCKET[r.hue % 6]); }
   for (const [m, n] of [[drumsF, d], [sticks, k]]) { m.count = n; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
@@ -300,7 +338,7 @@ function drawFx(dt, real) {
   for (let j = SP.length; j--;) { const f = SP[j]; f.t += dt / f.d; if (f.t >= 1 || (f.y < -6)) { SP[j] = SP[SP.length - 1]; SP.pop(); continue; } f.vy -= f.g * dt; if (f.drag) { const k = Math.exp(-dt * f.drag); f.vx *= k; f.vy *= k; f.vz *= k; } f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; if (f.y < .05 && f.vy < 0 && f.g > 0 && Math.hypot(f.x, f.z) < isle.r) f.vy *= -.4; glow.put(f.x, f.y, f.z, f.s * 2.6 * (1.1 - f.t), ...f.c, 1 - f.t * f.t); }
   for (let j = flash.length; j--;) { const f = flash[j]; f.t += real * 2.6; if (f.t >= 1) { flash.splice(j, 1); continue; } const c = f.c || [2.6, 1.5, .6]; glow.put(f.x, f.y, f.z, (6 + f.t * 9) * (f.s || 1), ...c, (1 - f.t) * (1 - f.t) * 1.2); }
   for (const r of S.rockets) { const c = RAIN[r.hue % RAIN.length]; glow.put(r.pos.x, r.pos.y, r.pos.z, 1, ...c, .7); for (let q = dt * 130; q > R(); q--) spark(r.pos.x, r.pos.y, r.pos.z, .6, R() < .6 ? HOT : c, .11, .55, 1); }
-  drawWorks(dt);
+  drawWorks(dt); drawWater(dt);
   S.balloons.forEach((b, j) => { const m = AIRM[j]; m.visible = !b.gone; if (b.gone) return; m.position.copy(b.up); m.quaternion.copy(b.c.q); _v.set(0, -1.25, 0).applyQuaternion(b.c.q).add(b.up); if (Math.sin(clock * 1.1 + j * 2) > .1 && R() < dt * 26) { flame(_v.x, _v.y - .1, _v.z, rr(.12, .2), .7); FL[FL.length - 1].d = .25; } });      // the burner hisses now and then
   for (let j = SHRED.length; j--;) { const f = SHRED[j]; f.t += dt; if (f.t > 2.6) { SHRED.splice(j, 1); continue; } const q2 = Math.exp(-dt * 1.8); f.vx *= q2; f.vz *= q2; f.vy = Math.max(-2.4, f.vy - 7 * dt); f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; f.a += f.w * dt; }
   SHRED.slice(0, 120).forEach((f, j) => { const u = f.s * cl((2.6 - f.t) * 2, 0, 1); _m.compose(_v.set(f.x, f.y, f.z), _q.setFromAxisAngle(_r.set(.6, .5, .62), f.a), _s.set(u, u * .7, 1)); shreds.setMatrixAt(j, _m); shreds.setColorAt(j, f.c); }); shreds.count = Math.min(120, SHRED.length); shreds.instanceMatrix.needsUpdate = shreds.instanceColor.needsUpdate = true;
