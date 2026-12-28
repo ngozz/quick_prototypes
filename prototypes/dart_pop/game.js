@@ -3,7 +3,7 @@
 'use strict';
 const T = THREE, Sim = DartSim, LEVELS = DART_LEVELS, { CFG } = Sim, { Person, COLOR, clear, node, mesh, shape, V } = DartPeople;
 const $ = i => document.getElementById(i), R = Math.random, rr = (a, b) => a + R() * (b - a), pick = a => a[R() * a.length | 0], cl = (v, a, b) => Math.max(a, Math.min(b, v));
-const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, W = CFG.W, D = CFG.D, DH = .55; // DH: how high the dart flies
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, W = CFG.W, D = CFG.D, DH = .7; // DH: how high the dart flies
 const P3 = (x, y, h = DH) => V(x, h, -y);
 
 /* ---------- renderer and light ---------- */
@@ -12,28 +12,41 @@ let dpr = Math.min(devicePixelRatio || 1, 2); rd.setPixelRatio(dpr); rd.shadowMa
 const sc = new T.Scene(), cam = new T.PerspectiveCamera(26, 1, 1, 200);
 const tex = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; };
 { const e = new T.Scene(), card = (c, i, x, y, z, w, h) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(i), side: 2 })); m.position.set(x, y, z); m.lookAt(0, 0, 0); e.add(m); };
-  e.background = new T.Color(0x4a4590); card(0xffffff, 9, -3, 6, 2, 2.4, 2.4); card(0x9fb4ff, 3, 6, 3, 2, 1, 5); card(0xff9fe0, 2, -6, 1, -3, 1, 5); card(0x6a5cc0, 1, 0, -6, 0, 14, 14);
+  e.background = new T.Color(0x9fc4e6); card(0xffffff, 9, -3, 6, 3, 2.6, 2.6); card(0xffffff, 3, 6, 3, 2, 1, 5); card(0xe8dcff, 1.4, 0, -6, 0, 14, 14);
   sc.environment = new T.PMREMGenerator(rd).fromScene(e, .02).texture; }
-const sun = new T.DirectionalLight(0xfff2e0, 1.5); sun.position.set(-5, 16, 2); sun.target.position.set(0, 0, -5); sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 9, bottom: -9, near: 1, far: 40 }); sun.shadow.bias = -.001; sun.shadow.radius = 5;
-sc.add(sun, sun.target, new T.HemisphereLight(0xcfd4ff, 0x4a3a90, .75));
-sc.background = tex(16, 512, (g, w, h) => { const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, '#191446'); q.addColorStop(.5, '#1d1650'); q.addColorStop(1, '#0f0c26'); g.fillStyle = q; g.fillRect(0, 0, w, h); });
+const sun = new T.DirectionalLight(0xfffaf0, 1.3); sun.position.set(-6, 16, 5); sun.target.position.set(0, 0, -5.5); sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 10, bottom: -10, near: 1, far: 40 }); sun.shadow.bias = -.001; sun.shadow.radius = 4;
+const hemi = new T.HemisphereLight(0xffffff, 0xcfc4ff, .55); sc.add(sun, sun.target, hemi);
+const down = (...stops) => tex(16, 512, (g, w, h) => { const q = g.createLinearGradient(0, 0, 0, h); stops.forEach(([p, c]) => q.addColorStop(p, c)); g.fillStyle = q; g.fillRect(0, 0, w, h); });
+const checker = (a, b) => { const t = tex(256, 256, g => { g.fillStyle = a; g.fillRect(0, 0, 256, 256); g.fillStyle = b; g.fillRect(0, 0, 128, 128); g.fillRect(128, 128, 128, 128); }); t.wrapS = t.wrapT = T.RepeatWrapping; return t; };
 
-/* ---------- arena: one floor tile is one unit, so pushes can be counted in tiles ---------- */
+/* ---------- two looks: the bright original, and night ---------- */
+const LOOKS = {
+  day: { sky: down([0, '#22b4fb'], [.35, '#4fdcff'], [1, '#a9f1ff']), sea: down([0, '#8fe0f7'], [.06, '#7cc8f3'], [.2, '#64b1ee'], [1, '#569fe4']), floor: checker('#f3f0ff', '#d3ccf8'), rail: 0xc98bff, wall: 0xdca6ff, slab: 0xcfa4ff, block: [0x9a7bff, 0x7f5cf0], env: .62, sun: 1.25, hemi: .55, cloud: 0xffffff, foot: .16, arrow: 0x17457f, star: false },
+  night: { sky: down([0, '#191446'], [.5, '#231a5c'], [1, '#2f2470']), sea: down([0, '#2f2a78'], [.2, '#221d5c'], [1, '#17133f']), floor: checker('#3b3580', '#332d72'), rail: 0x5a45c4, wall: 0x7a5cf0, slab: 0x2a2460, block: [0xc9b8ff, 0xa892f0], env: .35, sun: 1.5, hemi: .75, cloud: 0x4a3f9c, foot: .5, arrow: 0xffffff, star: true },
+};
+let look = LOOKS.day;
+
+/* ---------- arena: one floor tile is one unit, so pushes can be counted in tiles. The floor runs on past the thrower ---------- */
 const flat = (c, o) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: .4, envMapIntensity: .6 }, o));
-{ const chk = tex(256, 256, g => { g.fillStyle = '#3b3580'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#332d72'; g.fillRect(0, 0, 128, 128); g.fillRect(128, 128, 128, 128); }); chk.wrapS = chk.wrapT = T.RepeatWrapping; chk.repeat.set(W, D / 2);
-  const fl = new T.Mesh(new T.PlaneGeometry(W * 2, D), flat(0xffffff, { map: chk, roughness: .9, envMapIntensity: .35 })); fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0, -D / 2); fl.receiveShadow = true; sc.add(fl);
-  const slab = new T.Mesh(new T.BoxGeometry(W * 2 + 1.2, .8, D + 1.2), flat(0x2a2460)); slab.position.set(0, -.41, -D / 2); sc.add(slab);
-  const wall = flat(0x7a5cf0, { roughness: .25 }), rail = flat(0x5a45c4, { roughness: .25 });
-  const tube = (x, z, len, side, y, r, m) => { const t = new T.Mesh(new T.CapsuleGeometry(r, len, 6, 16), m); if (side) t.rotation.z = Math.PI / 2; else t.rotation.x = Math.PI / 2; t.position.set(x, y, z); t.castShadow = t.receiveShadow = true; sc.add(t); };
-  for (const s of [-1, 1]) { tube(s * (W + .3), -D / 2, D + .3, 0, .28, .3, rail); tube(s * (W + .3), -D / 2, D + .3, 0, .74, .25, wall); }
-  tube(0, -D - .3, W * 2 + .3, 1, .28, .3, rail); tube(0, -D - .3, W * 2 + .3, 1, .74, .25, wall); tube(0, .2, W * 2 + .3, 1, .13, .18, rail); }
-// string lights along the walls
-const bulbs = []; { const g = new T.SphereGeometry(.09, 10, 8), n = 34, im = new T.InstancedMesh(g, new T.MeshBasicMaterial(), n), o = new T.Object3D(); let i = 0;
-  const put = (x, z) => { o.position.set(x, 1.04, z); o.updateMatrix(); im.setMatrixAt(i, o.matrix); bulbs.push(new T.Color([0xffd630, 0xff7ad9, 0x6fd3ff, 0x7dffa8][i % 4])); im.setColorAt(i, bulbs[i]); i++; };
-  for (let k = 0; k < 12; k++) for (const s of [-1, 1]) put(s * (W + .3), -k * D / 11.4 - .3); for (let k = 0; k < 10; k++) put(-W + .4 + k * (W * 2 - .8) / 9, -D - .3); im.count = i; sc.add(im); bulbs.mesh = im; }
-{ const n = 120, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { p[i * 3] = rr(-26, 26); p[i * 3 + 1] = -9; p[i * 3 + 2] = rr(-34, 14); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(p, 3));
-  sc.add(new T.Points(g, new T.PointsMaterial({ color: 0x8f86e8, size: 2.2, sizeAttenuation: false, transparent: true, opacity: .55 }))); }
+const APRON = 10, floorM = flat(0xffffff, { roughness: .85 }), slabM = flat(0xffffff), wallM = flat(0xffffff, { roughness: .2, envMapIntensity: .8 }), railM = flat(0xffffff, { roughness: .2, envMapIntensity: .8 }), blockM = [flat(0xffffff, { roughness: .3 }), flat(0xffffff, { roughness: .3 })];
+const seaM = new T.MeshBasicMaterial(), cloudM = [], bulbs = [], night = node(sc);
+{ const len = D + APRON, geo = new T.PlaneGeometry(W * 2, len), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * W, uv.getY(i) * len / 2 - APRON / 2); // tiles start at the front rail
+  const fl = new T.Mesh(geo, floorM); fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0, -D + len / 2); fl.receiveShadow = true; sc.add(fl);
+  const slab = new T.Mesh(new T.BoxGeometry(W * 2 + 1.2, .8, len + .6), slabM); slab.position.set(0, -.41, -D + len / 2 - .3); sc.add(slab);
+  const tube = (x, z, l, side, y, r, m) => { const t = new T.Mesh(new T.CapsuleGeometry(r, l, 6, 16), m); if (side) t.rotation.z = Math.PI / 2; else t.rotation.x = Math.PI / 2; t.position.set(x, y, z); t.castShadow = t.receiveShadow = true; sc.add(t); };
+  for (const s of [-1, 1]) { tube(s * (W + .3), -D + len / 2, len, 0, .3, .3, railM); tube(s * (W + .3), -D + len / 2, len, 0, .82, .27, wallM); }
+  tube(0, -D - .3, W * 2, 1, .3, .3, railM); tube(0, -D - .3, W * 2, 1, .82, .27, wallM); tube(0, -D - .3, W * 2, 1, 1.3, .24, railM); tube(0, .2, W * 2, 1, .16, .2, railM);
+  const sea = new T.Mesh(new T.PlaneGeometry(260, 110), seaM); sea.rotation.x = -Math.PI / 2; sea.position.set(0, -9, 21 - (D - 13)); sc.add(sea);
+  const puffs = [0, 1, 2].map(k => tex(512, 256, (g, w, h) => { const p = [...Array(11)].map((_, i) => [w * (.12 + .076 * i), h * .8 - Math.sin(i / 10 * Math.PI) * h * (.2 + .17 * ((i * (k + 2) * 7) % 5) / 5), h * (.12 + .12 * Math.sin(i / 10 * Math.PI) + .05 * ((i * 3 + k) % 3) / 3)]);
+    g.fillStyle = '#c9f1fb'; p.forEach(q => { g.beginPath(); g.arc(q[0], q[1] + 10, q[2], 0, 7); g.fill(); }); g.fillRect(w * .1, h * .8, w * .8, h * .13); g.fillStyle = '#fff'; p.forEach(q => { g.beginPath(); g.arc(q[0] - 4, q[1] - 7, q[2] * .93, 0, 7); g.fill(); }); }));
+  for (let i = 0; i < 3; i++) cloudM.push(new T.MeshBasicMaterial({ map: puffs[i], transparent: true, depthWrite: false })); }
+const clouds = [...Array(26)].map((_, i) => { const far = i < 18, m = new T.Mesh(new T.PlaneGeometry(2, 1), cloudM[i % 3]), s = rr(5, 9); m.scale.set(s, s * .8, 1); m.position.set(far ? -46 + i * 5.4 : rr(-34, 34), far ? s * .24 - 9.4 : rr(-3, 6), far ? -35 : -37); m.renderOrder = -5; sc.add(m); return m; });
+// string lights and stars, only at night
+{ const n = 40, im = new T.InstancedMesh(new T.SphereGeometry(.09, 10, 8), new T.MeshBasicMaterial(), n), o = new T.Object3D(); let i = 0;
+  const put = (x, y, z) => { o.position.set(x, y, z); o.updateMatrix(); im.setMatrixAt(i, o.matrix); bulbs.push(new T.Color([0xffd630, 0xff7ad9, 0x6fd3ff, 0x7dffa8][i % 4])); im.setColorAt(i, bulbs[i]); i++; };
+  for (let k = 0; k < 14; k++) for (const s of [-1, 1]) put(s * (W + .3), 1.13, 1.5 - k * (D + 1.5) / 13.4); for (let k = 0; k < 10; k++) put(-W + .4 + k * (W * 2 - .8) / 9, 1.58, -D - .3); im.count = i; im.frustumCulled = false; night.add(im); bulbs.mesh = im; }
+function setLook(name) { look = LOOKS[name]; document.documentElement.classList.toggle('night', name === 'night'); sc.background = look.sky; seaM.map = look.sea; floorM.map = look.floor; floorM.envMapIntensity = look.env; floorM.needsUpdate = seaM.needsUpdate = true; railM.color.set(look.rail); wallM.color.set(look.wall); slabM.color.set(look.slab); blockM.forEach((m, i) => m.color.set(look.block[i])); cloudM.forEach(m => m.color.set(look.cloud)); sun.intensity = look.sun; hemi.intensity = look.hemi; hemi.groundColor.set(look.star ? 0x4a3a90 : 0xcfc4ff); night.visible = look.star; }
 
 /* ---------- flat paint: everything drawn on the floor (foot rings, lane, blast rings, landing spots) ---------- */
 class Paint {
@@ -77,7 +90,7 @@ const fx = { splat, confetti, later, snd: k => snd(k), float: (o, t, end) => { c
 const steel = flat(0xeef2ff, { metalness: .25, roughness: .25, envMapIntensity: 1.1 }), dark = flat(0x4a4590), glassM = clear(0x6fdcff, .3);
 const tntT = tex(512, 128, g => { g.fillStyle = '#ff3355'; g.fillRect(0, 0, 512, 128); g.fillStyle = '#fff'; g.fillRect(0, 24, 512, 80); g.fillStyle = '#251f52'; g.font = '900 72px "Lilita One",Arial Black,sans-serif'; g.textAlign = 'center'; for (const x of [0, 128, 256, 384, 512]) g.fillText('TNT', x, 90); });
 class Prop {
-  constructor(e) { this.e = e; const g = this.g = node(sc, e.x, 0, -e.y); this.w = this.wv = 0; this.ph = R() * 6;
+  constructor(e) { this.e = e; const g = this.g = node(sc, e.x, 0, -e.y); g.scale.setScalar(1.1); this.w = this.wv = 0; this.ph = R() * 6;
     if (e.type === 'glass') { this.b = node(g, 0, .68); mesh(shape('ball'), glassM, this.b, .54, .56, .54).renderOrder = 4; this.gem = mesh(new T.OctahedronGeometry(.24), flat(0xffffff, { emissive: 0x7fdcff, emissiveIntensity: .8 }), this.b, .75, 1, .75); mesh(new T.CylinderGeometry(.2, .26, .14, 16), flat(0xbfe9ff), g, 1, 1, 1, 0, .07); }
     else { this.b = node(g); const c = mesh(new T.CylinderGeometry(.45, .42, .92, 22), flat(0xffffff, { map: tntT, roughness: .35 }), this.b, 1, 1, 1, 0, .48); c.castShadow = true; for (const y of [.06, .9]) mesh(new T.TorusGeometry(.45, .05, 8, 24), dark, this.b, 1, 1, 1, 0, y).rotation.x = Math.PI / 2; mesh(new T.CylinderGeometry(.44, .44, .05, 22), flat(0xd81f40), this.b, 1, 1, 1, 0, .94); mesh(new T.CylinderGeometry(.03, .03, .26, 8), flat(0xf2e2b8), this.b, 1, 1, 1, .05, 1.08).rotation.z = -.35; this.fz = node(this.b, .1, 1.24); mesh(new T.OctahedronGeometry(.1), new T.MeshBasicMaterial({ color: 0xffe14d }), this.fz, 1, 1, 1); } }
   update(dt, aim, t) { const e = this.e; this.wv += (-this.w * 120 - this.wv * 5) * dt; this.w += this.wv * dt; this.g.position.set(e.x, 0, -e.y); const jig = aim || e.state === 1 ? Math.sin(t * 40) * .03 : 0; this.b.scale.setScalar(1 + jig + (e.state === 1 ? .08 : 0));
@@ -85,17 +98,17 @@ class Prop {
   kill() { this.g.removeFromParent(); } }
 function makeBox(b) { const g = node(sc, b.x, 0, -b.y); g.rotation.y = Math.atan2(b.s, b.c);
   if (b.type === 'spike') { mesh(new T.BoxGeometry(b.w, .12, b.d), flat(0xc21f45, { emissive: 0xc21f45, emissiveIntensity: .35 }), g, 1, 1, 1, 0, .06).receiveShadow = true; const nx = Math.round(b.w / .36), nz = Math.max(1, Math.round(b.d / .35)); for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) mesh(new T.ConeGeometry(.13, .46, 12), steel, g, 1, 1, 1, (i + .5) / nx * b.w - b.w / 2, .34, (k + .5) / nz * b.d - b.d / 2); }
-  if (b.type === 'block') { const n = Math.max(1, Math.round(b.w)), w = b.w / n, m = flat(0xc9b8ff, { roughness: .3 }), m2 = flat(0xa892f0, { roughness: .3 }); for (let i = 0; i < n; i++) mesh(new T.BoxGeometry(w * .97, .85, b.d), i % 2 ? m : m2, g, 1, 1, 1, (i + .5) * w - b.w / 2, .43).castShadow = true; }
+  if (b.type === 'block') { const n = Math.max(1, Math.round(b.w)), w = b.w / n, [m, m2] = blockM; for (let i = 0; i < n; i++) mesh(new T.BoxGeometry(w * .97, .85, b.d), i % 2 ? m : m2, g, 1, 1, 1, (i + .5) * w - b.w / 2, .43).castShadow = true; }
   if (b.type === 'mirror') { const gl = flat(0x9ff0ff, { roughness: .02, metalness: .3, envMapIntensity: 1.6, emissive: 0x2f9fd0, emissiveIntensity: .5 }), fr = flat(0xffffff, { roughness: .3 }); mesh(new T.BoxGeometry(b.w - .1, .85, .13), gl, g, 1, 1, 1, 0, .5).castShadow = true; mesh(new T.BoxGeometry(b.w, .1, b.d), fr, g, 1, 1, 1, 0, .05); mesh(new T.BoxGeometry(b.w, .1, b.d), fr, g, 1, 1, 1, 0, .97); for (const s of [-1, 1]) mesh(new T.BoxGeometry(.1, 1, b.d), fr, g, 1, 1, 1, s * (b.w / 2 - .05), .5); }
   return g; }
 
 /* ---------- dart ---------- */
 function makeDart() { const top = new T.Object3D(), g = node(top, 0, 0, .72), q = (geo, m, z) => { const o = mesh(geo, m, g, 1, 1, 1, 0, 0, z); o.rotation.x = -Math.PI / 2; return o; }; // the tip is at the origin
-  q(new T.ConeGeometry(.07, .42, 12), steel, -.5); q(new T.CylinderGeometry(.11, .08, .26, 14), flat(0xffffff), -.18); q(new T.CylinderGeometry(.08, .11, .36, 14), flat(0xff3355, { roughness: .25, emissive: 0xff3355, emissiveIntensity: .25 }), .12);
+  q(new T.ConeGeometry(.07, .42, 12), flat(0x8296b8, { metalness: .5, roughness: .25 }), -.5); q(new T.CylinderGeometry(.11, .08, .26, 14), flat(0x17457f), -.18); q(new T.CylinderGeometry(.08, .11, .36, 14), flat(0xff3355, { roughness: .25, emissive: 0xff3355, emissiveIntensity: .25 }), .12);
   for (let i = 0; i < 4; i++) { const f = mesh(new T.BoxGeometry(.025, .24, .34), flat(i % 2 ? 0x4bb8ff : 0xffd630, { emissive: i % 2 ? 0x4bb8ff : 0xffd630, emissiveIntensity: .25 }), g, 1, 1, 1, Math.cos(i * 1.57 + .78) * .13, Math.sin(i * 1.57 + .78) * .13, .44); f.rotation.z = i * 1.57 + .78 - 1.57; }
   return top; }
 const pad = node(sc, CFG.OX, -.3, -CFG.OY); mesh(new T.CylinderGeometry(.95, 1.05, .28, 40), flat(0x3a3277), pad, 1, 1, 1).receiveShadow = true; { const t = mesh(new T.TorusGeometry(.95, .07, 10, 44), flat(0x7a5cf0, { roughness: .25 }), pad, 1, 1, 1, 0, .14); t.rotation.x = Math.PI / 2; }
-const held = makeDart(); held.scale.setScalar(1.45); sc.add(held);
+const DART = 1.7, held = makeDart(); held.scale.setScalar(DART); sc.add(held);
 const stuck = []; let flying = null, kick = 0;
 const streak = new T.Mesh(new T.ConeGeometry(.1, 1, 10, 1, true), new T.MeshBasicMaterial({ color: 0xfff3a0, transparent: true, opacity: .6, depthWrite: false })); streak.visible = false; sc.add(streak);
 const point = (o, dx, dy) => { o.rotation.set(0, Math.atan2(-dx, dy), 0); };
@@ -116,10 +129,10 @@ function snd(k) { if (muted || !AC || AC.state !== 'running') return; const t = 
 const buzz = n => { try { navigator.vibrate?.(n); } catch { /* not supported */ } };
 
 /* ---------- game flow ---------- */
-let S, people = [], props = [], boxes = [], views = [], lvl = 0, state = 'play', combo = 0, shake = 0, slow = 0, revived = false, T0 = 0, endT = 0, done = {}, help = 'simple', paused = false;
+let S, people = [], props = [], boxes = [], views = [], lvl = 0, state = 'play', combo = 0, shake = 0, slow = 0, revived = false, T0 = 0, endT = 0, done = {}, help = 'simple', view = 'classic', lookName = 'day', paused = false;
 let aim = null, plan = null, planKey = null; // aim: { a: angle, no: cancelled }
-const HELP = { simple: 'simple', full: 'full', lane: 'lane only' }, KEY = 'dart_pop'; try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); lvl = cl(s.lvl | 0, 0, LEVELS.length - 1); done = s.done || {}; muted = !!s.muted; if (HELP[s.help]) help = s.help; } catch { /* storage blocked */ }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ lvl, done, muted, help })); } catch { /* storage blocked */ } };
+const HELP = { simple: 'simple', full: 'full', lane: 'lane only' }, KEY = 'dart_pop'; try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); lvl = cl(s.lvl | 0, 0, LEVELS.length - 1); done = s.done || {}; muted = !!s.muted; if (HELP[s.help]) help = s.help; if (s.view === 'top') view = 'top'; if (s.look === 'night') lookName = 'night'; } catch { /* storage blocked */ }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ lvl, done, muted, help, view, look: lookName })); } catch { /* storage blocked */ } };
 const hud = () => { $('lv').textContent = 'Level ' + (lvl + 1); $('dn').textContent = S.darts; $('dp').classList.toggle('low', S.darts < 2); $('dp').setAttribute('aria-label', S.darts + ' darts left'); };
 function big(t, stay) { const b = $('big'); b.textContent = t; b.className = ''; void b.offsetWidth; b.className = stay ? 'stay' : 'go'; }
 function load(i) {
@@ -129,7 +142,7 @@ function load(i) {
   $('sheet').hidden = true; $('big').className = ''; const t = $('tip'); if (L.tip) { t.innerHTML = `<b>${L.tip[0]}</b>${L.tip[1]}`; t.className = ''; } else t.className = 'off'; hud(); save();
 }
 function on(k, a, b, c) {
-  if (k === 'fire') { flying = makeDart(); flying.scale.setScalar(1.45); sc.add(flying); streak.visible = true; combo = 0; snd('throw'); }
+  if (k === 'fire') { flying = makeDart(); flying.scale.setScalar(DART); sc.add(flying); streak.visible = true; combo = 0; snd('throw'); }
   if (k === 'hit') { views[a.id].sv += 3; sprite(pick(bitT), 0xffffff, P3(a.x, a.y, DH + .3), V(0, 0, 0), .4, 1.1, .14, .95); combo++; snd('stab'); buzz(8); shake = Math.min(.2, shake + .03); }
   if (k === 'pop') { views[a.id].burst(fx); wave(a.x, a.y, CFG.RING, COLOR[a.kind]); snd('pop'); buzz(15); shake = Math.min(.35, shake + .1); popped++; if (popped >= 3) big((popped >= 7 ? 'Party! ' : popped >= 5 ? 'Wow! ' : 'Super! ') + '×' + popped); }
   if (k === 'push') { const v = views[a.id]; if (v.kick) v.kick(b, -c); else v.wv += b * 6; snd('push'); }
@@ -165,17 +178,18 @@ C.addEventListener('pointerup', e => { if (e.pointerId !== pid) return; pid = nu
 C.addEventListener('pointercancel', () => { pid = null; aim = null; });
 C.addEventListener('contextmenu', e => e.preventDefault());
 $('again').onclick = () => { snd('click'); load(lvl); };
-const menu = o => { paused = o; $('menu').hidden = !o; if (!o) return; $('snd').textContent = 'Sound: ' + (muted ? 'off' : 'on'); $('help').textContent = 'Aim guide: ' + HELP[help]; $('grid').innerHTML = LEVELS.map((_, i) => `<button data-i="${i}" class="${i === lvl ? 'cur' : done[i] ? 'done' : ''}">${i + 1}</button>`).join(''); };
+const menu = o => { paused = o; $('menu').hidden = !o; if (!o) return; $('snd').textContent = 'Sound: ' + (muted ? 'off' : 'on'); $('help').textContent = 'Guide: ' + HELP[help]; $('view').textContent = 'Camera: ' + (view === 'top' ? 'top' : 'original'); $('look').textContent = 'Look: ' + lookName; $('grid').innerHTML = LEVELS.map((_, i) => `<button data-i="${i}" class="${i === lvl ? 'cur' : done[i] ? 'done' : ''}">${i + 1}</button>`).join(''); };
 $('pause').onclick = () => menu(true); $('resume').onclick = () => menu(false); $('snd').onclick = () => { muted = !muted; save(); menu(true); }; $('help').onclick = () => { const k = Object.keys(HELP); help = k[(k.indexOf(help) + 1) % k.length]; save(); menu(true); };
+$('view').onclick = () => { view = view === 'top' ? 'classic' : 'top'; save(); fit(); menu(true); }; $('look').onclick = () => { lookName = lookName === 'day' ? 'night' : 'day'; setLook(lookName); save(); menu(true); };
 $('grid').onclick = e => { const i = e.target.dataset.i; if (i != null) { load(+i); menu(false); } };
 
-/* ---------- camera: high enough to see the gaps between feet, always the whole arena and the dart ---------- */
-const camP = V(), camL = V();
+/* ---------- camera: low and wide like the original, or high and flat. The whole arena and the dart always fit ---------- */
+const camP = V(), camL = V(), VIEWS = { classic: { up: .785, fov: 46, wide: 42, top: 84, bottom: 84 }, top: { up: 1.05, fov: 26, wide: 26, top: 72, bottom: 92 } };
 function fit() {
-  const w = innerWidth, h = innerHeight, pt = V(), top = 1 - 2 * 72 / h, bot = -1 + 2 * 92 / h; rd.setPixelRatio(dpr); rd.setSize(w, h, false); cam.aspect = w / h; const dir = V(0, Math.sin(1.05), Math.cos(1.05)); let z = -D / 2;
-  const pts = [[-W - .62, .3, 0], [W + .62, .3, 0], [0, 2.1, -D + .4], [W + .5, 1.1, -D - .5], [0, -.3, -CFG.OY + 1.05]];
+  const w = innerWidth, h = innerHeight, c = VIEWS[view], pt = V(), top = 1 - 2 * c.top / h, bot = -1 + 2 * c.bottom / h; rd.setPixelRatio(dpr); rd.setSize(w, h, false); cam.aspect = w / h; cam.fov = h > w ? c.fov : c.wide; const dir = V(0, Math.sin(c.up), Math.cos(c.up)); let z = -D / 2;
+  const pts = [[-W - .5, .3, 0], [W + .5, .3, 0], [0, 2.6, -D + .5], [W + .5, 1.5, -D - .5], [0, 0, -CFG.OY + .9]];
   cam.updateProjectionMatrix();
-  for (let d = 14; d < 90; d += .4) { let lo = 9, hi = -9, wide = 0; for (let k = 0; k < 6; k++) { camL.set(0, 0, z); camP.copy(camL).addScaledVector(dir, d); cam.position.copy(camP); cam.lookAt(camL); cam.updateMatrixWorld(); lo = 9; hi = -9; wide = 0; for (const p of pts) { pt.set(p[0], p[1], p[2]).project(cam); lo = Math.min(lo, pt.y); hi = Math.max(hi, pt.y); wide = Math.max(wide, Math.abs(pt.x)); } z -= ((lo + hi) / 2 - (top + bot) / 2) * d * .26; } if (wide < .985 && hi - lo <= top - bot) break; }
+  for (let d = 10; d < 90; d += .3) { let lo = 9, hi = -9, wide = 0; for (let k = 0; k < 8; k++) { camL.set(0, 0, z); camP.copy(camL).addScaledVector(dir, d); cam.position.copy(camP); cam.lookAt(camL); cam.updateMatrixWorld(); lo = 9; hi = -9; wide = 0; for (const p of pts) { pt.set(p[0], p[1], p[2]).project(cam); lo = Math.min(lo, pt.y); hi = Math.max(hi, pt.y); wide = Math.max(wide, Math.abs(pt.x)); } z -= ((lo + hi) / 2 - (top + bot) / 2) * d * Math.tan(cam.fov * Math.PI / 360) * .9; } if (wide < 1 && hi - lo <= top - bot) break; }
 }
 addEventListener('resize', fit);
 
@@ -186,11 +200,11 @@ function drawGuide(t) {
   const pops = new Map(plan.pops.map((p, i) => [p.id, i])), now = Sim.menLeft(S);
   // blast rings
   if (full) for (const r of plan.rings) { const c = r.type === 'pop' ? 0xffb14a : r.type === 'glass' ? 0x8fe9ff : 0xff4b5f, one = { x: r.x, y: r.y }; guide.col(c, r.type === 'pop' ? .07 : .13).disc(one, r.r); guide.col(c, r.type === 'pop' ? .55 : .9).ring(one, r.r, .05, r.type === 'pop' ? 0 : 10); }
-  // the lane, with chevrons running along it
-  const L = plan.lane; for (let i = 1; i < L.length; i++) { const [x0, y0] = L[i - 1], [x1, y1] = L[i], l = Math.hypot(x1 - x0, y1 - y0), dx = (x1 - x0) / l, dy = (y1 - y0) / l; guide.col(0xffffff, .22).line(x0, y0, x1, y1, .3); guide.col(0xffffff, .95).line(x0, y0, x1, y1, .07); for (let s = (t * 3) % 1.1 + (i === 1 ? .9 : 0); s < l - .1; s += 1.1) guide.arrow(x0 + dx * s, y0 + dy * s, dx, dy, .17); }
-  const e = L[L.length - 1]; guide.col(0xffffff, .95).disc({ x: e[0], y: e[1] }, .15);
+  // the lane
+  const L = plan.lane; for (let i = 1; i < L.length; i++) { const [x0, y0] = L[i - 1], [x1, y1] = L[i], l = Math.hypot(x1 - x0, y1 - y0), dx = (x1 - x0) / l, dy = (y1 - y0) / l; guide.col(0xffffff, .55).line(x0, y0, x1, y1, .2); guide.col(0xff1f4b, 1); for (let s = (t * 2) % .6 - .6; s < l; s += .6) { const p = Math.max(0, s), q = Math.min(l, s + .36); if (q > p) guide.line(x0 + dx * p, y0 + dy * p, x0 + dx * q, y0 + dy * q, .1); } }
+  const e = L[L.length - 1]; guide.col(0xffffff, .9).disc({ x: e[0], y: e[1] }, .2); guide.col(0xff1f4b, 1).disc({ x: e[0], y: e[1] }, .13);
   // where everybody slides to
-  if (all && !full) for (const m of plan.moves) { const q = S.ents[m.id], d = Math.hypot(m.x - q.x, m.y - q.y); if (m.gone || d < .35) continue; const dx = (m.x - q.x) / d, dy = (m.y - q.y) / d; guide.col(0xffffff, .85).line(q.x, q.y, m.x - dx * .2, m.y - dy * .2, .08); guide.arrow(m.x - dx * .3, m.y - dy * .3, dx, dy, .3); }
+  if (all && !full) for (const m of plan.moves) { const q = S.ents[m.id], d = Math.hypot(m.x - q.x, m.y - q.y); if (m.gone || d < .35) continue; const dx = (m.x - q.x) / d, dy = (m.y - q.y) / d; guide.col(look.arrow, .8).line(q.x, q.y, m.x - dx * .3, m.y - dy * .3, .12); guide.arrow(m.x - dx * .38, m.y - dy * .38, dx, dy, .38); }
   if (full) for (const m of plan.moves) { const q = S.ents[m.id], c = q.type === 'glass' ? 0x8fe9ff : COLOR[q.kind], p = m.path, dead = m.gone; guide.col(c, .95); for (let i = 1; i < p.length; i++) guide.line(p[i - 1][0], p[i - 1][1], p[i][0], p[i][1], .11);
     const g = { x: m.x, y: m.y, ax: q.ax, ay: q.ay, l: q.l }, r = plan.after.ents[m.id].r; guide.col(0x171335, .45).disc(g, r); guide.col(c, .62).disc(g, r); guide.col(dead ? 0xff3355 : 0xffffff, .95).ring(g, r, .06); if (dead) guide.col(0xffffff, 1).cross(m.x, m.y, .17, .1); }
   // foot rings of everybody who pops, and numbers above them
@@ -201,9 +215,9 @@ function drawGuide(t) {
   const n = all ? plan.pops.length : plan.hits.filter(i => S.ents[i].type === 'man').length; $('aim').innerHTML = `<b>${n === now ? 'Clears the level!' : n ? n + (n > 1 ? ' pops' : ' pop') : 'No pops'}</b>Drag below the dart to cancel`; $('aim').className = '';
 }
 function drawGround(t) {
-  ground.begin(); for (const o of LEVELS[lvl].fly || []) ground.col(0xffd630, .3).ring({ x: o[0], y: o[1] }, o[2] + .03, .06, 20);
-  for (const e of S.ents) { if (e.state === 2) continue; const c = e.type === 'man' ? COLOR[e.kind] : e.type === 'glass' ? 0x8fe9ff : 0xff3355; ground.col(0x0d0a22, .5).disc(e, e.r); ground.col(c, .95).ring(e, e.r, .075); if (e.shield) ground.col(0x8fdcff, .9).ring(e, e.r - .1, .04, 10); }
-  for (const w of waves) { const k = 1 - Math.pow(1 - w.t / .45, 3), o = { x: w.x, y: w.y }; ground.col(w.c, .25 * (1 - k)).disc(o, w.r * k); ground.col(0xffffff, .9 * (1 - w.t / .45)).ring(o, w.r * k + .001, Math.min(.16, w.r * k)); }
+  ground.begin(); for (const o of LEVELS[lvl].fly || []) ground.col(look.star ? 0xffd630 : 0xd99a00, look.star ? .3 : .6).ring({ x: o[0], y: o[1] }, o[2] + .03, .06, 20);
+  for (const e of S.ents) { if (e.state === 2) continue; const c = e.type === 'man' ? COLOR[e.kind] : e.type === 'glass' ? 0x8fe9ff : 0xff3355; ground.col(look.star ? 0x0d0a22 : 0x2b2260, look.foot).disc(e, e.r); ground.col(c, .95).ring(e, e.r, .075); if (e.shield) ground.col(0x8fdcff, .9).ring(e, e.r - .1, .04, 10); }
+  for (const w of waves) { const k = 1 - Math.pow(1 - w.t / .45, 3), o = { x: w.x, y: w.y }; ground.col(w.c, .25 * (1 - k)).disc(o, w.r * k); ground.col(look.star ? 0xffffff : w.c, .9 * (1 - w.t / .45)).ring(o, w.r * k + .001, Math.min(.16, w.r * k)); }
   ground.end();
 }
 
@@ -218,21 +232,22 @@ function tick(dt) {
   if (ready) { const flyers = S.ents.some(e => e.orb && !e.state), key = aim.a.toFixed(5) + '|' + S.used; if (flyers || key !== planKey) { plan = Sim.predict(S, aim.a); planKey = key; } } else plan = planKey = null;
   drawGuide(T0); if (!plan) { if (aim && aim.no) { $('aim').innerHTML = '<b>Let go to cancel</b>Drag up to aim again'; $('aim').className = 'no'; } else $('aim').className = 'off'; } if (LEVELS[lvl].tip && !S.used && state === 'play') $('tip').className = aim ? 'off' : '';
   drawGround(T0); const doomed = plan && new Set([...plan.pops.filter(p => help !== 'lane' || p.why === 'dart').map(p => p.id), ...plan.hits]);
-  for (const m of people) if (!m.gone) { m.update(dt, { aim: doomed?.has(m.e.id), taunt: state === 'lose', T: T0 }); if (m.moving > 2 && R() < dt * 30) puff.add(V(m.e.x + rr(-.2, .2), .08, -m.e.y + rr(-.2, .2)), V(0, .5, 0), 0x8d83dc, rr(.15, .28), .3, 0, 2); }
+  for (const m of people) if (!m.gone) { m.update(dt, { aim: doomed?.has(m.e.id), taunt: state === 'lose', T: T0 }); m.setDim(!!plan && !doomed.has(m.e.id)); if (m.moving > 2 && R() < dt * 30) puff.add(V(m.e.x + rr(-.2, .2), .08, -m.e.y + rr(-.2, .2)), V(0, .5, 0), look.star ? 0x8d83dc : 0xffffff, rr(.15, .28), .3, 0, 2); }
   for (const p of props) if (p.e.state < 2) p.update(dt, doomed?.has(p.e.id), T0);
   for (let i = loose.length; i--;) { const l = loose[i]; l.v.y -= (l.g === 2 ? l.v.y * 2 - 4 : l.g) * dt; l.o.position.addScaledVector(l.v, dt); l.o.rotation.z += l.w * dt; if (l.o.position.y < .08) { l.o.position.y = .08; l.v.y *= -.4; } if ((l.l -= dt) <= 0) { loose.splice(i, 1); l.end(); } }
   for (let i = waves.length; i--;) if ((waves[i].t += dt) > .45) waves.splice(i, 1);
   conf.up(dt); glassP.up(dt); puff.up(dt);
   for (const o of spr) if (o.l > 0) { o.l -= dt; const k = 1 - Math.max(0, o.l) / o.L; o.v.y -= o.g * dt; o.m.position.addScaledVector(o.v, dt); o.m.scale.setScalar(o.s0 + (o.s1 - o.s0) * (1 - (1 - k) * (1 - k))); o.m.material.rotation += o.w * dt * (o.g ? 1 : .1); o.m.material.opacity = o.op * Math.min(1, (1 - k) * 3); if (o.l <= 0) o.m.visible = false; }
   // the dart in hand turns to the lane and pulls back while aiming
-  kick = Math.max(0, kick - dt * 3.5); held.visible = S.darts > 0 && !S.dart && kick <= 0; const back = plan ? .28 + Math.sin(T0 * 30) * .01 : 0, ang = aim && !aim.no ? aim.a : held.userData.a || 0; held.userData.a = ang; const len = .62 - back; held.position.copy(P3(CFG.OX + Math.sin(ang) * len, CFG.OY + Math.cos(ang) * len, .25)); point(held, Math.sin(ang), Math.cos(ang));
+  kick = Math.max(0, kick - dt * 3.5); held.visible = S.darts > 0 && !S.dart && kick <= 0; const back = plan ? .28 + Math.sin(T0 * 30) * .01 : 0, ang = aim && !aim.no ? aim.a : held.userData.a || 0; held.userData.a = ang; const len = .75 - back; held.position.copy(P3(CFG.OX + Math.sin(ang) * len, CFG.OY + Math.cos(ang) * len, .25)); point(held, Math.sin(ang), Math.cos(ang));
   if (flying && S.dart) { const d = S.dart; flying.position.copy(P3(d.x, d.y)); point(flying, d.dx, d.dy); streak.position.copy(P3(d.x - d.dx * 2, d.y - d.dy * 2)); streak.scale.set(1, 2.4, 1); streak.quaternion.setFromUnitVectors(V(0, 1, 0), V(d.dx, 0, -d.dy)); }
-  for (const s of stuck) if (s.userData.w > 0) { s.userData.w -= dt * 1.1; s.children[0].rotation.y = Math.sin(s.userData.w * 60) * .14 * Math.max(0, s.userData.w * 2 - 1); s.scale.setScalar(1.45 * Math.min(1, Math.max(.001, s.userData.w * 5))); if (s.userData.w <= 0) s.visible = false; } // used darts shrink away, so nobody slides into them
-  if (!calm) { const c = new T.Color(); bulbs.forEach((b, i) => bulbs.mesh.setColorAt(i, c.copy(b).multiplyScalar(.55 + .45 * Math.sin(T0 * 2.2 + i * 1.9)))); bulbs.mesh.instanceColor.needsUpdate = true; }
+  for (const s of stuck) if (s.userData.w > 0) { s.userData.w -= dt * 1.1; s.children[0].rotation.y = Math.sin(s.userData.w * 60) * .14 * Math.max(0, s.userData.w * 2 - 1); s.scale.setScalar(DART * Math.min(1, Math.max(.001, s.userData.w * 5))); if (s.userData.w <= 0) s.visible = false; } // used darts shrink away, so nobody slides into them
+  clouds.forEach((c, i) => { c.position.x += dt * (.12 + i % 3 * .08); if (c.position.x > 50) c.position.x = -50; });
+  if (!calm && look.star) { const c = new T.Color(); bulbs.forEach((b, i) => bulbs.mesh.setColorAt(i, c.copy(b).multiplyScalar(.55 + .45 * Math.sin(T0 * 2.2 + i * 1.9)))); bulbs.mesh.instanceColor.needsUpdate = true; }
   shake *= Math.exp(-7 * dt); const q = calm ? 0 : shake; cam.position.copy(camP).add(V(rr(-q, q) * .4, rr(-q, q) * .4, 0));
   if (state === 'play') { const b = Sim.busy(S); if (!Sim.menLeft(S) && !b) { if ((endT += dt) > .6) { endT = 0; finish(true); } } else if (!S.darts && !b) { if ((endT += dt) > .5) { endT = 0; finish(false); } } else endT = 0; }
 }
-fit();
+setLook(lookName); fit();
 Promise.race([document.fonts?.load ? document.fonts.load('40px "Lilita One"') : 0, new Promise(r => setTimeout(r, 1500))]).catch(() => {}).then(() => { makeBadges(); tntT.needsUpdate = true; load(lvl); requestAnimationFrame(frame); });
 window.game = { get S() { return S; }, get state() { return state; }, get plan() { return plan; }, load, throwDart, people: () => people, cam, sc, Paint, info: () => rd.info.render, mute: () => { muted = true; } };
 })();

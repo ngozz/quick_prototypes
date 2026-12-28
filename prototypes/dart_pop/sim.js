@@ -10,13 +10,13 @@
 (function (root) {
 'use strict';
 const CFG = {
-  W: 4, D: 11, OX: 0, OY: -1.9,   // arena size, and where darts are thrown from
+  W: 4.2, D: 12.5, OX: 0, OY: -2.2,   // arena size, and where darts are thrown from
   STEP: 1 / 120,
-  DART: 46, DART_R: .06,
-  RING: 2.1,                      // blast ring of a normal pop
-  PUSH: 1.7,                      // tiles a pop pushes
+  DART: 50, DART_R: .06,
+  RING: 2.3,                      // blast ring of a normal pop
+  PUSH: 2,                        // tiles a pop pushes
   DRAG: 6, STOP: .12,             // sliding slows down exponentially, so distances simply add up
-  GLASS: 2.3, TNT: 2.6,           // everyone touched by these rings is hit
+  GLASS: 2.55, TNT: 2.85,           // everyone touched by these rings is hit
   WAIT: .06, GAP: .09,            // pause after the dart stops, then time between pops
   ITER: 10,
 };
@@ -24,13 +24,13 @@ const MAX_ANGLE = Math.atan2(CFG.W - .12, -CFG.OY); // the widest throw that sti
 
 /* One shape per colour. r = foot ring radius, l = half length for long bodies, h = height (only for drawing). */
 const KINDS = {
-  R: { name: 'red',    r: .48, l: 0,   h: 1.75 },  // the classic one
-  B: { name: 'blue',   r: .40, l: 0,   h: 2.45 },  // tall and thin
-  O: { name: 'orange', r: .74, l: 0,   h: 1.6 },   // big and round
-  G: { name: 'green',  r: .40, l: .62, h: 1.05 },  // low and long
-  P: { name: 'pink',   r: .34, l: 0,   h: 1.05 },  // tiny
-  V: { name: 'violet', r: .56, l: 0,   h: 1.3 },   // square cushion
-  Y: { name: 'yellow', r: .46, l: 0,   h: 1.5 },   // the flyer
+  R: { name: 'red',    r: .53, l: 0,   h: 2.0 },   // the classic one
+  G: { name: 'green',  r: .45, l: 0,   h: 2.8 },   // tall and thin
+  O: { name: 'orange', r: .82, l: 0,   h: 1.8 },   // big and round
+  V: { name: 'violet', r: .44, l: .68, h: 1.2 },   // low and long
+  P: { name: 'pink',   r: .38, l: 0,   h: 1.2 },   // tiny
+  B: { name: 'blue',   r: .62, l: 0,   h: 1.5 },   // square block
+  Y: { name: 'yellow', r: .50, l: 0,   h: 1.7 },   // the flyer
 };
 const SHIELD = .1; // a shield makes the foot ring a bit wider
 const breakShield = e => { e.shield = false; e.r = KINDS[e.kind].r; };
@@ -48,8 +48,8 @@ function makeSim(L, on) {
   }
   for (const [cx, cy, R, w, ph] of L.fly || [])
     add('man', cx + Math.cos(ph) * R, cy + Math.sin(ph) * R, { kind: 'Y', r: KINDS.Y.r, fixed: true, orb: { cx, cy, R, w, ph } });
-  for (const [x, y] of L.glass || []) add('glass', x, y, { r: .56 });
-  for (const [x, y] of L.tnt || []) add('tnt', x, y, { r: .5, fixed: true });
+  for (const [x, y] of L.glass || []) add('glass', x, y, { r: .62 });
+  for (const [x, y] of L.tnt || []) add('tnt', x, y, { r: .55, fixed: true });
   for (const [x, y, w, d] of L.spikes || []) S.boxes.push({ type: 'spike', x, y, w, d: d || .7, c: 1, s: 0 });
   for (const [x, y, w, d] of L.blocks || []) S.boxes.push({ type: 'block', x, y, w, d: d || .7, c: 1, s: 0 });
   for (const [x, y, w, deg] of L.mirrors || []) S.boxes.push({ type: 'mirror', x, y, w, d: .24, c: Math.cos(rad(deg)), s: Math.sin(rad(deg)) });
