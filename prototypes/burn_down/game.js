@@ -152,12 +152,12 @@ addEventListener('resize', resize); document.addEventListener('visibilitychange'
 /* ---------- drawing the state ---------- */
 const hot = [];
 function drawPlanks(dt) {
-  let moved = false, tinted = false; const pulse = .5 + .5 * Math.sin(clock * 4.2);
+  let moved = false, tinted = false;
   S.planks.forEach((k, i) => {
     const c = k.st === 'cell' ? k.c : null, fire = c ? c.fire : k.fire || k.lit; if (fire) k.char = Math.min(1, k.char + dt * .32);
-    const weak = c && c.k.weak && c.st === 'stand' && !c.lit; if (k.done && !fire && !weak && !(c && c.st !== 'stand') && k.st !== 'fly') { if (k.wasHot) { k.wasHot = false; } else return; }
+    if (k.done && !fire && !(c && c.st !== 'stand') && k.st !== 'fly') { if (k.wasHot) { k.wasHot = false; } else return; }
     if (k.st === 'lost') _m.makeScale(0, 0, 0); else { _m.compose(k.pos, k.q, _s.copy(k.h).multiplyScalar(2)); } planks.setMatrixAt(i, _m); moved = true;
-    _c.copy(COL[k.col]).multiplyScalar(k.tint); if (k.char) { _c.lerp(CHAR, k.char * .92); if (fire) { const g = (.35 + .3 * Math.sin(clock * 9 + i * 1.7)) * Math.min(1, k.char * 3); _c.r += g * 1.5; _c.g += g * .42; _c.b += g * .06; } } if (weak) _c.multiplyScalar(1.15 + pulse * .75); planks.setColorAt(i, _c); tinted = true; k.wasHot = !!fire; k.done = true;
+    _c.copy(COL[k.col]).multiplyScalar(k.tint); if (k.char) { _c.lerp(CHAR, k.char * .92); if (fire) { const g = (.35 + .3 * Math.sin(clock * 9 + i * 1.7)) * Math.min(1, k.char * 3); _c.r += g * 1.5; _c.g += g * .42; _c.b += g * .06; } } planks.setColorAt(i, _c); tinted = true; k.wasHot = !!fire; k.done = true;
   });
   if (moved) planks.instanceMatrix.needsUpdate = true; if (tinted) planks.instanceColor.needsUpdate = true;
 }
@@ -194,7 +194,6 @@ function drawFx(dt, real) {
   for (const f of FL) { const u = f.t, s = f.s * (u < .2 ? .5 + u * 2.5 : 1 - (u - .2) * 1.05); _q.setFromAxisAngle(_v.set(0, 1, 0), f.a); _m.compose(_v.set(f.x, f.y, f.z), _q, _s.set(s, s * 1.15, s)); flames.setMatrixAt(i, _m); if (u < .4) _c.setRGB(1, .72 - u * 1.25, .13 - u * .3); else _c.setRGB(1 - (u - .4) * .95, .22 - (u - .4) * .33, .01); flames.setColorAt(i++, _c); }
   flames.count = i; flames.instanceMatrix.needsUpdate = true; flames.instanceColor.needsUpdate = true;
   for (let j = SM.length; j--;) { const f = SM[j]; f.t += dt / f.d; if (f.t >= 1) { SM[j] = SM[SM.length - 1]; SM.pop(); continue; } const k = Math.exp(-dt * 1.6); f.vx *= k; f.vz *= k; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; haze.put(f.x, f.y, f.z, f.s * (1 + f.t * 1.6), f.c[0] * .55, f.c[1] * .55, f.c[2] * .6, f.al * (1 - f.t) * Math.min(1, f.t * 8)); }
-  for (const c of S.cells) if (c.k.weak && c.st === 'stand' && !c.lit && state === 'play') glow.put(c.pos.x, c.pos.y, c.pos.z, 2.6 + Math.sin(clock * 4.2) * .4, 1, .68, .12, .3 + Math.sin(clock * 4.2) * .12);
   for (const h of hot) glow.put(h[0], h[1] + .4, h[2], 3.2 + h[3] * 3.4, 1, .36, .08, .16 + .16 * h[3] + Math.sin(clock * 13 + h[0]) * .02);
   for (let j = SP.length; j--;) { const f = SP[j]; f.t += dt / f.d; if (f.t >= 1 || (f.y < -6)) { SP[j] = SP[SP.length - 1]; SP.pop(); continue; } f.vy -= f.g * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; if (f.y < .05 && f.vy < 0 && f.g > 0 && Math.hypot(f.x, f.z) < isle.r) f.vy *= -.4; glow.put(f.x, f.y, f.z, f.s * 2.6 * (1.1 - f.t), ...f.c, 1 - f.t * f.t); }
   for (let j = flash.length; j--;) { const f = flash[j]; f.t += real * 2.6; if (f.t >= 1) { flash.splice(j, 1); continue; } const c = f.c || [2.6, 1.5, .6]; glow.put(f.x, f.y, f.z, (6 + f.t * 9) * (f.s || 1), ...c, (1 - f.t) * (1 - f.t) * 1.2); }
