@@ -1,6 +1,6 @@
 /* Plays games and looks for things that cannot be: planks, trees or parts inside the island, planks that float, things that break or vanish in mid-air.
-   Run: node check_edge.js level [games] [other sim.js] */
-const path = require('path'), B = require(path.resolve(process.argv[4] || path.join(__dirname, '../sim.js'))), L = require('../levels.js')[(+process.argv[2] || 1) - 1], G = +process.argv[3] || 6, R = L.isle;
+   Run: node check_edge.js level [games] [other sim.js]    For another island of a long level: ISLAND=2 node ... */
+const path = require('path'), B = require(path.resolve(process.argv[4] || path.join(__dirname, '../sim.js'))), L = require('../levels.js').map(L => L.stages ? L.stages[(+process.env.ISLAND || 1) - 1] : L)[(+process.argv[2] || 1) - 1], G = +process.argv[3] || 6, R = L.isle;
 const DIR = [{ x: -1, z: 0 }, { x: 1, z: 0 }, { x: 0, z: 1 }, { x: 0, z: -1 }], inside = (x, y, z) => { if (y > 0 || y < -4) return 0; const r = Math.hypot(x, z), q = y > -.43 ? R : R * (.97 - .23 * (-.42 - y) / 3.6); return r < q ? Math.min(-y, q - r) : 0; };
 let frames = 0, dig = 0, worst = 0, float = 0, seen = 0, part = 0, partW = 0, air = 0, rest = 0, ms = 0, steps = 0, slow = 0, logs = 0, off = 0; const eg = [];
 for (let s = 1; s <= G; s++) {

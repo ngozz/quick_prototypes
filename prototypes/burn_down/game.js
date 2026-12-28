@@ -45,6 +45,7 @@ vG=uv.x>-.5?vec2(q.y,uv.x*3.):sz.x>=sz.y&&sz.x>=sz.z?vec2(q.x,q.y+q.z):sz.y>=sz.
 float g=texture2D(grain,vec2(vG.x*.3+vE.y*7.,vG.y*.8+vE.y*3.)).r;
 if(vE.x<.5)diffuseColor.rgb*=mix(1.,g,.9);else if(vE.x<2.5){diffuseColor.rgb*=mix(1.,g,.25);float n=max(1.,floor(vS.y/(vE.x<1.5?.21:.24)+.5)),q=(vP.y+.5)*n,d=abs(fract(q+.5)-.5)*vS.y/n,w=fwidth(vP.y)*vS.y;
 if(q>.5&&q<n-.5&&vE.z<.6)diffuseColor.rgb*=1.-(vE.x<1.5?.3:.2)*(1.-smoothstep(.004,.012+w*1.2,d))*clamp(.03/max(w,.001),0.,1.);}
+else if(vE.x>3.5){float s=sin((vP.x+vP.y*1.7+vP.z)*9.+vE.y*20.);diffuseColor.rgb*=.9+.16*smoothstep(.2,.9,s);diffuseColor.rgb+=vec3(.10,.13,.16)*smoothstep(.75,1.,s);}
 else diffuseColor.rgb*=mix(1.,g,.55);
 for(int i=0;i<4;i++){if(sootA[i]<=0.)continue;vec3 r=(vW-soot[i].xyz)/soot[i].w;float l=length(r);if(l>1.3)continue;vec3 u=r/max(l,.01);float e=.78+.12*sin(u.x*9.+soot[i].w*50.)*sin(u.y*8.+2.)+.1*sin(u.y*15.+u.x*11.+u.z*7.);float k=1.-smoothstep(e*.45,e*1.15,l);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.012,.01,.016),k*sootA[i]);}`).replace('#include <emissivemap_fragment>', 'if(vE.x>2.5)totalEmissiveRadiance+=diffuseColor.rgb*.42;'); }; m.customProgramCacheKey = () => 'soft' + !!depth; return m; };
 function softBox() {                                                             // 6 faces, 12 edge strips, 8 corners: 44 triangles
@@ -81,7 +82,7 @@ const FL = [], SM = [], SP = [];                                                
 const flame = (x, y, z, s, up = 2) => { if (FL.length < 620) FL.push({ x, y, z, s, vx: rr(-.35, .35), vy: rr(.7, 1.2) * up, vz: rr(-.35, .35), t: 0, d: rr(.38, .7), a: R() * 6 }); };
 const smoke = (x, y, z, s, c, al, up = 1.2, d = 1.6, out = .5) => { if (SM.length < 300) SM.push({ x, y, z, s, c, al, vx: rr(-out, out), vy: rr(.5, 1) * up, vz: rr(-out, out), t: 0, d: d * rr(.7, 1.3) }); };
 const spark = (x, y, z, v, c, s = .13, d = .9, g = 9) => { if (SP.length < 520) { const a = R() * 6.3, u = rr(-.2, 1), k = Math.sqrt(1 - u * u) * v * rr(.4, 1); SP.push({ x, y, z, vx: Math.cos(a) * k, vy: u * v, vz: Math.sin(a) * k, c, s, t: 0, d: d * rr(.6, 1.2), g }); } };
-const HOT = [3.2, 1.5, .4], DUST = [.62, .5, .5], SMOG = [.12, .1, .17];
+const HOT = [3.2, 1.5, .4], DUST = [.62, .5, .5], SMOG = [.12, .1, .17], STEAM = [.95, 1, 1.05], WATER = [.35, 1.1, 2.2];
 const RAIN = [[3, .5, .8], [.4, 2.2, 3], [2.9, 2, .4], [.6, 3, 1.2], [2, .7, 3], [3, 1.2, .3]];
 
 /* ---------- props ---------- */
@@ -93,11 +94,16 @@ const propG = {
   tree: merge([[new T.CylinderGeometry(.13, .17, .5, 12).translate(0, .25, 0), 0x5a3340], ...[[.82, .42, .95], [.68, .98, .85], [.53, 1.5, .75], [.37, 1.98, .72]].map(([r, y, h], i) => [lathe([[0, y + .04], [r * .9, y], [r, y + .05], [r * .93, y + .13], [r * .22, y + h * .95], [0, y + h]], 22), [0x1c9a90, 0x22a598, 0x2ab0a0, 0x36bdaa][i]])]),
 };
 let propM = [];
+/* Balloons: striped, with four ropes down to the basket, which is one of the parts in sim.js */
+const AIR = [[0xff4b5f, 0xfff1dc], [0x2cc4e8, 0xfff1dc], [0xffb21c, 0x7446e6]].map(a => a.map(C3)), SHRED = [];
+const balloonG = AIR.map(([a, b]) => { const g = new T.LatheGeometry([[0, -1.22], [.2, -1.2], [.3, -1.08], [.62, -.62], [.93, -.08], [1.0, .34], [.86, .78], [.5, 1.08], [0, 1.18]].map(p => new T.Vector2(...p)), 40), n = g.attributes.position.count, c = new Float32Array(n * 3), P = g.attributes.position; for (let i = 0; i < n; i++) { const u = Math.floor((Math.atan2(P.getZ(i), P.getX(i)) / Math.PI + 1) * 5 + .001) % 2, k = P.getY(i) < -1.05 ? C3(0x5a3340) : u ? b : a; c.set([k.r, k.g, k.b], i * 3); } g.setAttribute('color', new T.BufferAttribute(c, 3)); return g; });
+const ropeG = merge([-1, 1].flatMap(x => [-1, 1].map(z => { const g = new T.CylinderGeometry(.025, .025, 1.02, 5), o = new T.Object3D(); o.position.set(x * .42, -1.55, z * .42); o.quaternion.setFromUnitVectors(V(0, 1, 0), V(-x * .38, .95, -z * .38).normalize()); o.updateMatrix(); return [g.applyMatrix4(o.matrix), 0xe8d2a8]; }))), shreds = inst(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ side: T.DoubleSide }), 120);
+let AIRM = [];
 const drumsF = inst(propG.drum, new T.MeshLambertMaterial({ vertexColors: true }), 8, true), sticks = inst(merge([[new T.CylinderGeometry(.075, .075, .36, 12), 0xffffff], [new T.CylinderGeometry(.079, .079, .07, 12).translate(0, .06, 0), 0xf4f0ff], [new T.ConeGeometry(.105, .2, 12).translate(0, .28, 0), 0xffffff], [new T.CylinderGeometry(.045, .06, .05, 8).translate(0, -.2, 0), 0x3a3350]]), new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x555555, emissiveIntensity: .35 }), 130, true);
 const ROCKET = [0xff3f7f, 0x2fd0ff, 0xffd02a, 0x4be36b, 0xa864ff, 0xff8a2a].map(C3);
 
 /* ---------- game state ---------- */
-const PAL = { wood: 0xce8e58, dark: 0xad6f42, stone: 0x9c96ae, sill: 0xb5aecb, straw: 0xffb60a, band: 0xd61a1a, red: 0xd92a3c, teal: 0x1ba6c2, plum: 0x7446e6 }, COL = {}; for (const k in PAL) COL[k] = C3(PAL[k]); const CHAR = C3(0x1a1218), MADE = { stone: 1, sill: 1, red: 2, teal: 2, plum: 2, straw: 3, band: 3 };
+const PAL = { wood: 0xce8e58, dark: 0xad6f42, stone: 0x9c96ae, sill: 0xb5aecb, straw: 0xffb60a, band: 0xd61a1a, red: 0xd92a3c, teal: 0x1ba6c2, plum: 0x7446e6, ice: 0xa9ecff, water: 0x2f86ff }, COL = {}; for (const k in PAL) COL[k] = C3(PAL[k]); const CHAR = C3(0x1a1218), MADE = { stone: 1, sill: 1, red: 2, teal: 2, plum: 2, straw: 3, band: 3, ice: 4, water: 4 };
 const saved = JSON.parse(localStorage.getItem('burn_down') || '{"at":0,"best":{}}'), save = () => localStorage.setItem('burn_down', JSON.stringify(saved));
 let stone = [], S, n = cl(saved.at, 0, LEVELS.length - 1), state = 'play', slow = 1, slowT = 0, shake = 0, clock = 0, waitT = 0, yaw = 0, yawTo = 0, zoom = 1, look = V(0, 0, 0), focus = V(), popped = 0, dist = 30, midY = 3, show = 0, zoomIn = 1;
 const on = (k, a, b, c) => ({
@@ -111,6 +117,12 @@ const on = (k, a, b, c) => ({
   crash(p, sp, hot, big = 1) { const u = cl(sp / 13 * (.6 + big * .3), .2, 1); shake = Math.max(shake, .15 + u * .45); sfx.crash(u); scorch(p.x, p.z, 1 + big * .8, hot ? .5 : .2); buzz(15 + u * 25 | 0);
     for (let i = 0; i < 9 + u * 11; i++) smoke(p.x + rr(-1, 1) * big, rr(.1, .8), p.z + rr(-1, 1) * big, rr(.9, 1.8), DUST, .42, 1, 1.5, 2.8); if (hot) for (let i = 0; i < 16; i++) spark(p.x, .5, p.z, 5 + u * 6, HOT); },
   boom(p) { shake = 1; sfx.boom(); buzz(60); flash.push({ x: p.x, y: p.y, z: p.z, t: 0 }); scorch(p.x, p.z, 3, .75); for (let i = 0; i < 34; i++) { const a = R() * 6.3, d = R() * 1.2; flame(p.x + Math.cos(a) * d, p.y + rr(-.2, 1.2), p.z + Math.sin(a) * d, rr(.5, 1), 3.4); } for (let i = 0; i < 46; i++) spark(p.x, p.y, p.z, 13, HOT, .17, 1.1); for (let i = 0; i < 16; i++) smoke(p.x + rr(-1, 1), p.y + rr(0, 1), p.z + rr(-1, 1), rr(1.6, 2.6), SMOG, .55, 2.4, 2, 2); },
+  drip(c2, k) { if (k > .1) { sfx.drip(); for (let i = 0; i < 7; i++) smoke(c2.pos.x + rr(-.3, .3), c2.pos.y + rr(-.5, .5), c2.pos.z + rr(-.3, .3), rr(.35, .6), STEAM, .55, 1.6, .9, .5); } if (R() < k * 9) for (let i = 0; i < 3; i++) spark(c2.pos.x + rr(-.3, .3), c2.pos.y + rr(-1, .6) * c2.hy, c2.pos.z + rr(-.3, .3), 1.2, WATER, .13, .5, 11); },
+  melted(c2) { sfx.shatter(); for (let i = 0; i < 26; i++) spark(c2.pos.x, c2.pos.y, c2.pos.z, 6, WATER, .16, .8, 11); for (let i = 0; i < 8; i++) smoke(c2.pos.x, c2.pos.y, c2.pos.z, .7, STEAM, .5, 1.4, 1, 1.2); },
+  steam(p) { for (let i = 0; i < 9; i++) smoke(p.x + rr(-.8, .8), p.y + rr(-.5, .5), p.z + rr(-.8, .8), rr(.8, 1.4), STEAM, .5, 2.2, 1.6, .8); },
+  splash(p) { sfx.splash(); shake = Math.max(shake, .4); buzz(25); for (let i = 0; i < 90; i++) spark(p.x, p.y + .3, p.z, 9, WATER, rr(.16, .3), 1.2, 13); for (let i = 0; i < 16; i++) smoke(p.x + rr(-1, 1), p.y + rr(-.5, .5), p.z + rr(-1, 1), rr(1.2, 2), STEAM, .5, 2, 1.6, 2.6); if (state === 'play') tell('The water put the fire out', 1.8); },
+  bomb(p) { shake = Math.max(shake, .75); sfx.boom(); buzz(45); flash.push({ x: p.x, y: p.y, z: p.z, t: 0, s: .8 }); if (p.y < 2) scorch(p.x, p.z, 2.2, .6); for (let i = 0; i < 26; i++) flame(p.x + rr(-.8, .8), p.y + rr(-.3, .9), p.z + rr(-.8, .8), rr(.4, .8), 2.8); for (let i = 0; i < 34; i++) spark(p.x, p.y, p.z, 10, HOT, .16, 1); for (let i = 0; i < 9; i++) smoke(p.x + rr(-.8, .8), p.y, p.z + rr(-.8, .8), rr(1.2, 2), SMOG, .5, 2.2, 1.8, 1.8); },
+  popped(b) { sfx.balloon(); shake = Math.max(shake, .3); buzz(20); const h = AIR[b.i % 3]; for (let i = 0; i < 34; i++) SHRED.push({ x: b.up.x + rr(-.5, .5), y: b.up.y + rr(-.6, .6), z: b.up.z + rr(-.5, .5), vx: rr(-4, 4), vy: rr(-1, 5), vz: rr(-4, 4), a: R() * 6, w: rr(-9, 9), s: rr(.12, .3), c: h[i % 2], t: 0 }); for (let i = 0; i < 16; i++) flame(b.up.x + rr(-.5, .5), b.up.y - .6 + rr(-.4, .4), b.up.z + rr(-.5, .5), rr(.3, .55), 1.6); },
   fuse(w) { sfx.fuse(); }, whoosh() { sfx.whoosh(); },
   rocket(p, i, w) { sfx.whoosh(); buzz(6); shake = Math.max(shake, .1); const d = B.hour(i); for (let k = 0; k < 5; k++) smoke(p.x - d.x * .2, p.y - .1, p.z - d.z * .2, rr(.35, .6), DUST, .5, .7, .8, .6); for (let k = 0; k < 9; k++) spark(p.x, p.y, p.z, 4, HOT, .12, .4, 4); },
   burst(r) {                                                                     // a round star with a second colour inside. The ones in the sky are bigger and hang longer
@@ -130,33 +142,40 @@ function sooty(q) {
   for (let i = 0; i < 26; i++) ash.push({ x: x + rr(-.15, .15), y: y + rr(-.15, .15), z: z + rr(-.15, .15), vx: _r.x * 5 + rr(-1.6, 1.6), vy: rr(.2, 2.6), vz: _r.z * 5 + rr(-1.6, 1.6), s: rr(.06, .13), t: 0, d: rr(1, 2.1), a: R() * 6 });
 }
 
-function start(i, keep) {
-  n = i; saved.at = i; save(); const L = LEVELS[i]; S = B.make(L, 1 + (R() * 1e6 | 0), on); state = 'play'; wide = false; slow = 1; slowT = 0; shake = 0; waitT = 0; popped = 0; FL.length = SM.length = SP.length = flash.length = 0; if (!keep) { yaw = yawTo = 0; if (!manual && !calm) { yaw = -.7; intro = 1.6; } }
+/* Long levels go over several islands with one lot of fireballs. stage: which island, before: fireballs used on the ones before, ahead: ninjas on the ones to come */
+let stage = 0, before = 0, ahead = 0, fly = 0, lift = 0;
+const heads = L => L.builds.flat().reduce((a, o) => a + (o.n || 0), 0) + (L.guys || []).length + (L.balloons || []).reduce((a, b) => a + (b.n || 2), 0);
+function start(i, keep, st = 0, left = 0) {
+  n = i; saved.at = i; save(); const Lv = LEVELS[i], all = Lv.stages, L = all ? { ...all[st], m: st ? left : Lv.m } : Lv; stage = st; if (!st) { before = 0; lift = 0; } ahead = all ? all.slice(st + 1).reduce((a, q) => a + heads(q), 0) : 0; S = B.make(L, 1 + (R() * 1e6 | 0), on); state = 'play'; wide = false; slow = 1; slowT = 0; shake = 0; waitT = 0; popped = 0; FL.length = SM.length = SP.length = flash.length = 0; if (!keep) { yaw = yawTo = 0; if (!manual && !calm) { yaw = -.7; intro = 1.6; } }
   makeIsle(L.isle); soots.length = ash.length = 0; let a = 0, b = 0; for (const k of S.planks) { k.done = false; k.m = k.round ? drums : planks; k.i = k.round ? b++ : a++; k.m.geometry.attributes.ex.array.set([MADE[k.col] || 0, k.tp || 0, k.round ? .05 : .045, R()], k.i * 4); } planks.count = a; drums.count = b; planks.geometry.attributes.ex.needsUpdate = drums.geometry.attributes.ex.needsUpdate = true; stone = S.cells.filter(c => c.type === 'brick');
   for (const p of propM) { sc.remove(p.m); p.m.material.dispose(); }
   propM = S.props.filter(p => p.kind !== 'works').map(p => { const m = new T.Mesh(propG[p.kind], new T.MeshLambertMaterial({ vertexColors: true })); m.position.set(p.x, 0, p.z); m.rotation.y = p.turn = R() * 6; if (p.kind === 'tree') m.scale.setScalar(p.s * .9); m.castShadow = true; sc.add(m); return { m, p }; });
   for (const c of S.cells) if (c.load === 'b') { const m = new T.Mesh(propG.barrel, new T.MeshLambertMaterial({ vertexColors: true })); m.castShadow = true; sc.add(m); propM.push({ m, c }); }
-  $('mt').innerHTML = '<i><svg viewBox="0 0 40 48"><use href="#fire"/></svg></i>'.repeat(L.m); $('lv').innerHTML = `Level ${i + 1}<small>${L.name}</small>`; $('sheet').hidden = true; $('menu').hidden = true; $('foot').hidden = false; $('big').className = ''; tell(L.tip, 99); coaching(); hud(); resize(); fit(true); if (intro > 0) zoom = 1.12;
+  for (const m of AIRM) sc.remove(m); AIRM = S.balloons.map(b => { const g = new T.Group(), m = new T.Mesh(balloonG[b.i % 3], new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x402030, emissiveIntensity: .5 })); m.castShadow = true; g.add(m, new T.Mesh(ropeG, new T.MeshLambertMaterial({ vertexColors: true }))); sc.add(g); return g; }); SHRED.length = 0;
+  $('mt').innerHTML = '<i><svg viewBox="0 0 40 48"><use href="#fire"/></svg></i>'.repeat(Lv.m); $('mt').style.setProperty('--n', Lv.m); hud(); $('lv').innerHTML = `Level ${i + 1}<small>${Lv.name}</small>${all ? `<span class="isles" aria-label="Island ${st + 1} of ${all.length}">${all.map((q, j) => `<i class="${j < st ? 'done' : j === st ? 'now' : ''}"></i>`).join('')}</span>` : ''}`; $('sheet').hidden = true; $('menu').hidden = true; $('foot').hidden = false; $('big').className = ''; if (L.tip || !st) tell(L.tip || Lv.tip, st ? 4 : 99); else tell(`Island ${st + 1} of ${all.length}`, 2.5); coaching(); hud(); resize(); fit(true); if (intro > 0) zoom = 1.12;
 }
 /* First time on level 2: nothing can be thrown until the island has been turned, as one pillar hides behind a wall */
 let coach = 0, turned = 0;
 function coaching() { coach = n === 1 && !saved.turned ? 1 : 0; turned = 0; $('coach').hidden = !coach; if (coach) { $('tip').classList.add('off'); tipT = 0; } }
 function turnedBy(d) { if (!coach) return; turned += Math.abs(d); if (turned < .95) return; coach = 0; saved.turned = 1; save(); $('coach').hidden = true; sfx.win(); tell('Now burn both golden pillars!', 5); }
 let tipT = 0; function tell(s, d = 2) { $('tip').textContent = s; $('tip').classList.remove('off'); tipT = d; }
-function hud(bump) { $('nn').textContent = S.left; [...$('mt').children].forEach((e, i) => e.classList.toggle('no', i >= S.matches)); if (bump) { const e = $('nin'); e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); } }
+function hud(bump) { $('nn').textContent = S.left + ahead; [...$('mt').children].forEach((e, i) => e.classList.toggle('no', i >= S.matches)); if (bump) { const e = $('nin'); e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); } }
 function big(a, b, lose) { const e = $('big'); e.innerHTML = `${a}<small>${b}</small>`; e.className = 'go' + (lose ? ' lose' : ''); }
 function sheet(...bs) { const e = $('sheet'); e.innerHTML = ''; bs.forEach(([t, f], i) => { const b = document.createElement('button'); b.className = 'btn' + (i ? ' alt' : ''); b.textContent = t; b.onclick = f; e.append(b); }); e.hidden = false; $('foot').hidden = true; }
 const plural = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
-/* Stars: three for the fewest fireballs it takes, one less for every extra one */
-const starsFor = (u, L) => cl(3 - (u - (L.par || 1)), 1, 3), STAR = '<svg viewBox="0 0 24 24"><path d="M12 1.8l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.9l-6.4 3.5L7 14.3l-5.3-5 7.2-.9z"/></svg>', starRow = k => `<span class="stars">${[0, 1, 2].map(i => `<i class="${i < k ? 'on' : ''}">${STAR}</i>`).join('')}</span>`;
+/* Stars: three for the fewest fireballs it takes, two up to half of the spare ones */
+const starsFor = (u, L) => { const p = L.par || 1; return u <= p ? 3 : u <= p + Math.max(1, (L.m - p) / 2) ? 2 : 1; }, STAR = '<svg viewBox="0 0 24 24"><path d="M12 1.8l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.9l-6.4 3.5L7 14.3l-5.3-5 7.2-.9z"/></svg>', starRow = k => `<span class="stars">${[0, 1, 2].map(i => `<i class="${i < k ? 'on' : ''}">${STAR}</i>`).join('')}</span>`;
 function won() {
-  state = 'won'; show = 1.5; sfx.win(); const u = S.used, old = saved.best[n]; if (!old || u < old) saved.best[n] = u; save(); big(`Burned down!${starRow(starsFor(u, LEVELS[n]))}`, u === 1 ? 'With a single fireball!' : `With ${plural(u, 'fireball')}${old && u < old ? '. New best!' : ''}`);
+  state = 'won'; show = 1.5; sfx.win(); const u = before + S.used, old = saved.best[n]; if (!old || u < old) saved.best[n] = u; save(); big(`Burned down!${starRow(starsFor(u, LEVELS[n]))}`, u === 1 ? 'With a single fireball!' : `With ${plural(u, 'fireball')}${old && u < old ? '. New best!' : ''}`);
   S.cells.filter(c => c.st === 'stand' && B.burns(c) && !c.lit).forEach(c => { if (c.k.weak || c.y0 < .1 || R() < .2) B.later(S, rr(.1, 1.6), () => B.lightAll(S, c)); });
   for (let i = 0; i < 12; i++) B.later(S, i * .28 + rr(0, .2), () => { const a = yaw + rr(-1, 1), x = Math.sin(a) * -isle.r * rr(.5, 1.1), z = Math.cos(a) * -isle.r * rr(.7, 1.1); S.rockets.push({ a: V(x, -2, z), b: V(x + rr(-2, 2), rr(8, 12), z), t: 0, d: rr(.7, 1), up: 0, pos: V(x, -2, z), hue: i, sky: 1 }); sfx.whoosh(); });
 }
+/* This island is done: fly up and on to the next one */
+function travel() { state = 'fly'; fly = 0; sfx.fly(); if (tipT > 0) tipT = .1; }
+function flying(real) { fly += real; const e = Math.min(1, fly / 1.15); lift = 38 * e * e * e; if (e < 1) return; before += S.used; start(n, false, stage + 1, S.matches); lift = 30; }
 function lost() {                                                              // show plainly who is left and how close it was
   state = 'lost'; show = 1.3; sfx.lose(); const l = S.guys.filter(g => g.st === 'in' || g.st === 'ground'); focus.set(0, 0, 0); for (const g of l) focus.add(g.pos); focus.multiplyScalar(1 / Math.max(1, l.length)); if (l.length > 3) focus.copy(home);
-  zoomIn = l.length < 4 ? .7 : 1; big(S.left < 4 ? 'So close!' : 'Out of fireballs', `${plural(S.left, 'ninja')} left`, true);
+  const all = S.left + ahead; zoomIn = l.length && l.length < 4 ? .7 : 1; big(all < 5 ? 'So close!' : 'Out of fireballs', `${plural(all, 'ninja')} left`, true);
 }
 
 /* ---------- camera ---------- */
@@ -166,7 +185,7 @@ function resize() { const a = $('app'); W = a.clientWidth || 1; H = a.clientHeig
 /* What must stay on the screen: every part and everything that can be hit, but not the trees */
 function fit(now) {
   if (!S) return; corners = []; const put = (x, y, z, a, b, c) => { for (const i of [-1, 1]) for (const j of [-1, 1]) for (const k of [-1, 1]) corners.push([x + i * a, y + j * b, z + k * c]); };
-  for (const c of S.cells) { const e = S.L.builds[c.t.i][c.i].trim && c.type !== 'roof' ? .4 : .1; put(c.at.x, c.at.y, c.at.z, c.hx + e, c.hy, c.hz + e); }; for (const p of S.props) if (p.kind !== 'tree') put(p.x, .5, p.z, .6, .5, .6); for (const g of S.guys) if (!g.cell) put(g.pos.x, .5, g.pos.z, .4, .5, .4);
+  for (const c of S.cells) { const e = S.L.builds[c.t.i]?.[c.i].trim && c.type !== 'roof' ? .4 : .1; put(c.at.x, c.at.y, c.at.z, c.hx + e, c.hy, c.hz + e); }; for (const p of S.props) if (p.kind !== 'tree') put(p.x, .5, p.z, .6, .5, .6); for (const g of S.guys) if (!g.cell) put(g.pos.x, .5, g.pos.z, .4, .5, .4);
   pitch = S.L.pitch || .4; midY = Math.max(...S.cells.map(c => c.top)) * .4; fitYaw = 1e9; if (now) { frameUp(); look.copy(home); zoom = 1; }
 }
 /* One distance and one centre that work from every side, so the picture does not breathe or drift while the island turns. The front must fit completely, other sides may lose a little at the edges */
@@ -179,7 +198,7 @@ function frameUp() {
 }
 function camera(dt) {
   if (coach && !turned && !ptr) yawTo = Math.sin(clock * 1.7) * .16; if (intro > 0) { intro -= dt; if (ptr) intro = 0; } yaw += (yawTo - yaw) * Math.min(1, dt * (intro > 0 ? 2.6 : coach && !turned ? 5 : 11)); frameUp(); const near = state === 'lost' ? zoomIn : wide || state === 'won' ? WIDE : 1, k = Math.min(1, dt * (near > 1 ? 1.7 : 3.2)); zoom += (near - zoom) * k; _v.copy(home); if (state === 'lost') _v.copy(focus); else if (near > 1) _v.y -= midY * .22; if (near === 1 && zoom > .995) look.lerp(_v, Math.min(1, dt * 14)); else look.lerp(_v, k);
-  const d = dist * zoom, sh = calm ? 0 : shake * shake * .5; cam.position.set(look.x + Math.sin(yaw) * Math.cos(pitch) * d, look.y + Math.sin(pitch) * d, look.z + Math.cos(yaw) * Math.cos(pitch) * d); cam.position.x += rr(-sh, sh); cam.position.y += rr(-sh, sh); cam.lookAt(look); cam.updateMatrixWorld(); shake = Math.max(0, shake - dt * 1.7);
+  const d = dist * zoom, sh = calm ? 0 : shake * shake * .5; cam.position.set(look.x + Math.sin(yaw) * Math.cos(pitch) * d, look.y + Math.sin(pitch) * d, look.z + Math.cos(yaw) * Math.cos(pitch) * d); cam.position.x += rr(-sh, sh); cam.position.y += rr(-sh, sh); if (lift > 0 && state !== 'fly') lift = lift < .02 ? 0 : lift * Math.exp(-dt * 3.4); cam.position.y += lift; cam.lookAt(look.x, look.y + lift, look.z); cam.updateMatrixWorld(); shake = Math.max(0, shake - dt * 1.7);
 }
 
 /* ---------- input: tap throws, drag looks around ---------- */
@@ -188,7 +207,8 @@ function aim(px, py) {
   ray.setFromCamera({ x: px / W * 2 - 1, y: 1 - py / H * 2 }, cam); const o = ray.ray.origin, d = ray.ray.direction; let best = null, bd = 1e9; _r.setFromMatrixColumn(cam.matrixWorld, 0).setY(0).normalize();
   for (const c of S.cells) if (c.st === 'stand') { _q.copy(c.q).invert(); loc.origin.copy(o).sub(c.pos).applyQuaternion(_q); loc.direction.copy(d).applyQuaternion(_q); const m = c.k.weak ? .3 : .16; box.min.set(-c.hx - m, -c.hy, -c.hz - m); box.max.set(c.hx + m, c.hy, c.hz + m); if (!loc.intersectBox(box, hitP)) continue; const e = hitP.distanceTo(loc.origin); if (e > bd) continue; bd = e; hitP.applyQuaternion(c.q).add(c.pos);
     const s = ((hitP.x - c.pos.x) * _r.x + (hitP.z - c.pos.z) * _r.z) / (Math.abs(_r.x) * c.hx + Math.abs(_r.z) * c.hz), dir = Math.abs(s) > (c.k.weak ? .05 : .28) ? { x: _r.x * Math.sign(s), z: _r.z * Math.sign(s) } : { x: Math.sin(yaw), z: Math.cos(yaw) }; best = { cell: c, dir, x: hitP.x, y: hitP.y, z: hitP.z }; }
-  if (best && best.cell.k.burn === 0) onStone(best, o, d);
+  for (const b of S.balloons) if (!b.gone) for (const [q, r] of [[b.up, 1.15], [b.c.pos, .85]]) { const t = _v.copy(q).sub(o).dot(d); if (t < bd && ray.ray.distanceToPoint(q) < r) { bd = t; best = { balloon: b, x: b.up.x, y: b.up.y, z: b.up.z }; } }
+  if (best && best.cell && best.cell.k.burn === 0) onStone(best, o, d);
   for (const g of S.guys) if (g.st === 'ground') { _v.copy(g.pos).setY(.5); const t = _v.clone().sub(o).dot(d); if (t < bd && ray.ray.distanceToPoint(_v) < .7) { bd = t; best = { x: g.pos.x, y: .1, z: g.pos.z }; } }
   for (const p of S.props) if (!p.gone) { const h = p.kind === 'tree' ? 1.2 : .45; _v.set(p.x, h, p.z); const t = _v.clone().sub(o).dot(d); if (t < bd && ray.ray.distanceToPoint(_v) < (p.kind === 'tree' ? .8 : .85)) { bd = t; best = { prop: p, x: p.x, y: h, z: p.z }; } }
   if (!best && d.y < 0) { const t = -o.y / d.y, x = o.x + d.x * t, z = o.z + d.z * t; if (Math.hypot(x, z) < isle.r) best = { x, y: .1, z }; } return best;
@@ -219,8 +239,8 @@ function drawPlanks(dt) {
   const dirty = new Set();
   S.planks.forEach((k, i) => {
     const c = k.st === 'cell' ? k.c : null, fire = c ? c.fire : k.fire || k.lit; if (fire) k.char = Math.min(1, k.char + dt * .32);
-    if (k.done && !fire && !(c && c.st !== 'stand') && k.st !== 'fly') { if (k.wasHot) { k.wasHot = false; } else return; }
-    if (k.st === 'lost') _m.makeScale(0, 0, 0); else { _m.compose(k.pos, k.q, _s.copy(k.h).multiplyScalar(2)); } k.m.setMatrixAt(k.i, _m); dirty.add(k.m);
+    if (k.done && !fire && !(c && c.st !== 'stand') && k.st !== 'fly' && k.col !== 'ice') { if (k.wasHot) { k.wasHot = false; } else return; }
+    if (k.st === 'lost') _m.makeScale(0, 0, 0); else { _s.copy(k.h).multiplyScalar(2); if (k.col === 'ice') { if (c) { const w = 1 - .5 * Math.min(1, c.melt || 0); _s.x *= w; _s.z *= w; } else _s.multiplyScalar(Math.max(0, 1 - Math.max(0, S.t - k.t0 - .6) / 3.4)); } _m.compose(k.pos, k.q, _s); } k.m.setMatrixAt(k.i, _m); dirty.add(k.m);
     _c.copy(COL[k.col]).multiplyScalar(.62 + k.tint * .38); if (k.char) { _c.lerp(CHAR, k.char * .92); if (fire) { const g = (.35 + .3 * Math.sin(clock * 9 + i * 1.7)) * Math.min(1, k.char * 3); _c.r += g * 1.5; _c.g += g * .42; _c.b += g * .06; } } k.m.setColorAt(k.i, _c); k.wasHot = !!fire; k.done = true;
   });
   for (const m of dirty) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
@@ -231,7 +251,7 @@ function drawPlanks(dt) {
 const marks = inst(new T.ConeGeometry(.24, .46, 14).rotateX(Math.PI), new T.MeshBasicMaterial({ color: 0x7df0c4, toneMapped: false, depthTest: false }), 40); marks.renderOrder = 5;
 function drawMen() {
   for (const t of S.builds) t.hot = t.cells.some(c => c.st === 'stand' && c.fire);
-  let i = 0; for (const g of S.guys) { if (g.st === 'out') continue; const c = g.cell, cheer = state === 'lost', scared = !cheer && c && (c.t.hot || c.st !== 'stand'); _v.copy(g.pos); let sq = 1;
+  let i = 0; for (const g of S.guys) { if (g.st === 'out') continue; const c = g.cell, cheer = state === 'lost', scared = !cheer && c && (c.t.hot || (c.st !== 'stand' && c.st !== 'float')); _v.copy(g.pos); let sq = 1;
     if (g.st === 'fly') { _q.setFromAxisAngle(_s.set(1, .3, .4).normalize(), (S.t - g.t0) * g.spin); _v.y += .3; }
     else { const base = scared ? clock * 14 + g.ph : clock * 2.2 + g.ph; _q.setFromAxisAngle(UP, scared ? Math.sin(clock * 6 + g.ph) * 1.6 : yaw * .9 + g.a + Math.sin(clock * .7 + g.ph) * .35); if (c && c.st !== 'stand') _q.premultiply(c.q); if (scared) _v.y += Math.abs(Math.sin(base)) * .16; else sq = 1 + Math.sin(base) * .035; if (cheer) { _v.y += Math.abs(Math.sin(clock * 7 + g.ph)) * .3; } }
     _m.compose(_v, _q, _s.set(1.18 / sq, 1.18 * sq, 1.18 / sq)); men.setMatrixAt(i, _m); men.setColorAt(i++, _c.setRGB(1, 1, 1)); }
@@ -280,6 +300,9 @@ function drawFx(dt, real) {
   for (let j = flash.length; j--;) { const f = flash[j]; f.t += real * 2.6; if (f.t >= 1) { flash.splice(j, 1); continue; } const c = f.c || [2.6, 1.5, .6]; glow.put(f.x, f.y, f.z, (6 + f.t * 9) * (f.s || 1), ...c, (1 - f.t) * (1 - f.t) * 1.2); }
   for (const r of S.rockets) { const c = RAIN[r.hue % RAIN.length]; glow.put(r.pos.x, r.pos.y, r.pos.z, 1, ...c, .7); for (let q = dt * 130; q > R(); q--) spark(r.pos.x, r.pos.y, r.pos.z, .6, R() < .6 ? HOT : c, .11, .55, 1); }
   drawWorks(dt);
+  S.balloons.forEach((b, j) => { const m = AIRM[j]; m.visible = !b.gone; if (b.gone) return; m.position.copy(b.up); m.quaternion.copy(b.c.q); _v.set(0, -1.25, 0).applyQuaternion(b.c.q).add(b.up); if (Math.sin(clock * 1.1 + j * 2) > .1 && R() < dt * 26) { flame(_v.x, _v.y - .1, _v.z, rr(.12, .2), .7); FL[FL.length - 1].d = .25; } });      // the burner hisses now and then
+  for (let j = SHRED.length; j--;) { const f = SHRED[j]; f.t += dt; if (f.t > 2.6) { SHRED.splice(j, 1); continue; } const q2 = Math.exp(-dt * 1.8); f.vx *= q2; f.vz *= q2; f.vy = Math.max(-2.4, f.vy - 7 * dt); f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; f.a += f.w * dt; }
+  SHRED.slice(0, 120).forEach((f, j) => { const u = f.s * cl((2.6 - f.t) * 2, 0, 1); _m.compose(_v.set(f.x, f.y, f.z), _q.setFromAxisAngle(_r.set(.6, .5, .62), f.a), _s.set(u, u * .7, 1)); shreds.setMatrixAt(j, _m); shreds.setColorAt(j, f.c); }); shreds.count = Math.min(120, SHRED.length); shreds.instanceMatrix.needsUpdate = shreds.instanceColor.needsUpdate = true;
   for (const a of S.throws) if (a.from) {                                         // the fireball: a white-hot core, a flame streaming behind it, a few sparks. About the same size on the screen all the way
     const u = 1 - a.t / B.CFG.FLY, at = (v, o) => { o.copy(a.from).lerp(_s.set(a.x, a.y, a.z), v); o.y += Math.sin(v * Math.PI) * 1.3; return o; }, p = at(u, V()), near = V().copy(cam.position).sub(p), k = .26 * (.35 + .65 * near.length() / dist); near.normalize();
     const tail = at(Math.max(0, u - .06), V()).sub(at(u + .01, V())); tail.addScaledVector(near, -tail.dot(near) * .92); if (tail.lengthSq() < 1e-6) tail.copy(UP); tail.normalize(); const q = V();      // which way the flame streams, turned so that it shows
@@ -299,13 +322,14 @@ function advance(real) {
   if ($('menu').hidden) {
     if (slowT > 0) slowT -= real; slow += ((slowT > 0 ? .28 : 1) - slow) * Math.min(1, real * (slowT > 0 ? 14 : 3)); const dt = real * slow; clock += dt; const k = Math.ceil(dt / .018); for (let i = 0; i < k; i++) B.step(S, dt / k);
     if (tipT > 0 && (tipT -= real) <= 0) $('tip').classList.add('off');
-    if (state === 'play') { if (!S.left) { waitT += real; if ((slowT <= 0 && waitT > .5) || waitT > 2.4) won(); } else if (S.matches < 1 && !B.busy(S)) { waitT += real; if (waitT > .45) lost(); } else waitT = 0; }
+    if (state === 'play') { if (!S.left) { waitT += real; if ((slowT <= 0 && waitT > .5) || waitT > 2.4) { if (!ahead) won(); else if (S.matches > 0) travel(); else lost(); } } else if (S.matches < 1 && !B.busy(S)) { waitT += real; if (waitT > .45) lost(); } else waitT = 0; }
+    else if (state === 'fly') flying(real);
     else if (show > 0 && (show -= real) <= 0) { if (state === 'won') { const more = n < LEVELS.length - 1; sheet([more ? 'Next level' : 'Play from the start', () => start(more ? n + 1 : 0)], ['Again', () => start(n)]); } else sheet(['Try again', () => start(n, true)]); }
     drawPlanks(dt); drawMen(); emit(dt); camera(real); drawFx(dt, real);
   }
   rd.render(sc, cam);
 }
 function frame(now) { requestAnimationFrame(frame); const ms = now - prev; prev = now; if (ms > 26 && ms < 200) { if (++slowFrames > 50 && dpr > 1) { dpr = Math.max(1, dpr - .35); rd.setPixelRatio(dpr); resize(); slowFrames = 0; } } else if (slowFrames > 0) slowFrames -= .5; advance(Math.min(ms / 1000, .05)); }
-start(n); window.burnDown = { aim, get marks() { return soots; }, get W() { return W; }, get H() { return H; }, get pitch() { return pitch; }, get info() { return rd.info.render; }, set yaw(v) { yaw = yawTo = v; }, get S() { return S; }, get state() { return state; }, start, tap, advance, cam };
+start(n); window.burnDown = { aim, get marks() { return soots; }, get W() { return W; }, get H() { return H; }, get pitch() { return pitch; }, get info() { return rd.info.render; }, set yaw(v) { yaw = yawTo = v; }, get S() { return S; }, get state() { return state; }, get stage() { return stage; }, start, tap, advance, cam };
 if (!manual) requestAnimationFrame(t => { prev = t; frame(t); });
 })();

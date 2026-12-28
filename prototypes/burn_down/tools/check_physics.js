@@ -2,8 +2,8 @@
    parts, the ground. Also counts broken planks that fly through standing parts, and times the rules.
    Has its own overlap test, so a mistake in the game's collision code still shows up here.
    Run: node check_physics.js [level] [games per level] [path of another sim.js to compare with]
-   Parts that rest on each other touch by nature, so only overlaps deeper than SEE count. deep: more than DEEP. */
-const path = require('path'), B = require(process.argv[4] ? path.resolve(process.argv[4]) : '../sim.js'), LEVELS = require('../levels.js'), T = globalThis.THREE;
+   Parts that rest on each other touch by nature, so only overlaps deeper than SEE count. deep: more than DEEP.    For another island of a long level: ISLAND=2 node ... */
+const path = require('path'), B = require(process.argv[4] ? path.resolve(process.argv[4]) : '../sim.js'), LEVELS = require('../levels.js').map(L => L.stages ? L.stages[(+process.env.ISLAND || 1) - 1] : L), T = globalThis.THREE;
 const q = new T.Quaternion(), u = new T.Vector3(), SEE = .08, DEEP = .25, only = +process.argv[2], N = +process.argv[3] || 12;
 
 /* A part as a solid: corners, face directions, edge directions. A roof is a wedge, all else is a box */
