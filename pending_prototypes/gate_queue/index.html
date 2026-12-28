@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Gate Queue — Color Block Jam × Bus Jam</title>
+<style>
+  :root {
+    --bg: #f4efe6;
+    --card: #fffdf8;
+    --border: #dfd5c4;
+    --ink: #27231e;
+    --muted: #6c6357;
+    --teal: #0f766e;
+    --danger: #b91c1c;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+  .app {
+    max-width: 520px; margin: 0 auto; padding: 12px 14px 20px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .brand a { font-size: 11.5px; color: var(--teal); text-decoration: none; font-weight: 700; }
+  .brand h1 { margin: 2px 0 0; font-size: 21px; font-weight: 800; letter-spacing: -0.02em; }
+  .brand p { margin: 1px 0 0; font-size: 12px; color: var(--muted); }
+  .btn {
+    border: 1.5px solid var(--border); background: var(--card); color: var(--ink);
+    border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn.primary { background: var(--teal); border-color: var(--teal); color: #fff; }
+  .btn.revive { background: linear-gradient(180deg, #f59e0b, #d97706); border-color: #b45309; color: #fff; }
+
+  .level-strip { display: flex; gap: 6px; overflow-x: auto; }
+  .lvl-pill {
+    flex: 1 0 auto; min-width: 46px; height: 32px; border-radius: 999px;
+    border: 1.5px solid var(--border); background: var(--card); color: var(--muted);
+    font-size: 12.5px; font-weight: 700; cursor: pointer;
+  }
+  .lvl-pill.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .lvl-pill.done:not(.active) { background: #ccfbf1; border-color: var(--teal); color: var(--teal); }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .stat {
+    background: var(--card); border: 1.5px solid var(--border); border-radius: 12px;
+    padding: 7px 6px; text-align: center;
+  }
+  .stat-lbl { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 700; }
+  .stat-val { font-size: 17px; font-weight: 800; margin-top: 1px; }
+  .stat-val.danger { color: var(--danger); }
+
+  .queue-card {
+    background: var(--card); border: 1.5px solid var(--border); border-radius: 14px;
+    padding: 9px 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .q-lbl { font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--muted); }
+  .queue { display: flex; gap: 6px; align-items: center; }
+  .q-chip {
+    width: 34px; height: 34px; border-radius: 9px; border: 2px solid transparent;
+    color: #fff; font-weight: 900; font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0.55; transform: scale(0.9); transition: all 0.15s ease;
+  }
+  .q-chip.active { opacity: 1; transform: scale(1.08); box-shadow: 0 3px 10px rgba(0,0,0,0.18); }
+  .q-chip.done { opacity: 0.5; color: #6c6357; }
+
+  .board-wrap {
+    position: relative; background: var(--card); border: 1.5px solid var(--border);
+    border-radius: 16px; padding: 34px 10px 10px; box-shadow: 0 6px 20px rgba(39,35,30,0.06);
+  }
+  .board-wrap.shake { animation: shake 0.35s ease; }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    50% { transform: translateX(6px); }
+    75% { transform: translateX(-3px); }
+  }
+  .board { position: relative; width: 100%; }
+  .exit-gate {
+    position: absolute; top: -27px; height: 24px; border-radius: 8px 8px 4px 4px;
+    border: 2px solid transparent; color: #fff; font-size: 12px; font-weight: 900;
+    display: flex; align-items: center; justify-content: center; letter-spacing: 0.04em;
+  }
+  .bg-grid { position: absolute; inset: 0; display: grid; gap: 6px; }
+  .bg-cell { background: #ede5d6; border-radius: 10px; cursor: pointer; }
+  .bg-cell.wall { background: #5a5247; box-shadow: inset 0 -4px 0 #3f3931; cursor: default; }
+
+  .blk {
+    position: absolute; border-radius: 12px; border: 2px solid transparent;
+    color: #fff; font-weight: 900; font-size: 20px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    touch-action: none; transition: left 0.1s ease, top 0.1s ease, transform 0.08s ease;
+  }
+  .blk.sel { outline: 3px solid #27231e; outline-offset: 1px; z-index: 2; }
+  .blk.match-now { animation: pulse 1.2s infinite ease-in-out; }
+  @keyframes pulse {
+    0%, 100% { filter: brightness(1); }
+    50% { filter: brightness(1.14); }
+  }
+
+  .controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .dpad {
+    display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(2, 40px); gap: 5px;
+  }
+  .dpad button {
+    border: 1.5px solid var(--border); background: var(--card); border-radius: 10px;
+    font-size: 15px; font-weight: 800; cursor: pointer; color: var(--ink);
+  }
+  .dpad .u { grid-column: 2; grid-row: 1; }
+  .dpad .l { grid-column: 1; grid-row: 2; }
+  .dpad .d { grid-column: 2; grid-row: 2; }
+  .dpad .r { grid-column: 3; grid-row: 2; }
+  .side-actions { display: flex; flex-direction: column; gap: 7px; flex: 1; }
+  .side-actions .btn { padding: 10px; }
+  .hint { text-align: center; font-size: 12px; color: var(--muted); line-height: 1.35; }
+
+  .overlay {
+    position: absolute; inset: 0; border-radius: 14px;
+    background: rgba(244, 239, 230, 0.93); backdrop-filter: blur(4px);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 20px; gap: 9px;
+    opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+  }
+  .overlay.show { opacity: 1; pointer-events: auto; }
+  .ov-badge {
+    font-size: 11px; font-weight: 800; letter-spacing: 0.05em;
+    padding: 4px 10px; border-radius: 999px;
+  }
+  .ov-badge.win { background: #ccfbf1; color: var(--teal); }
+  .ov-badge.near { background: #fee2e2; color: var(--danger); }
+  .overlay h2 { margin: 0; font-size: 24px; font-weight: 800; }
+  .overlay p { margin: 0; font-size: 13.5px; color: var(--muted); max-width: 280px; }
+  .ov-actions { display: flex; flex-direction: column; width: 100%; max-width: 260px; gap: 7px; }
+  .ov-row { display: flex; gap: 7px; }
+  .ov-row .btn { flex: 1; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <a href="../">&larr; Pending Prototypes</a>
+      <h1>Gate Queue</h1>
+      <p>Color Block Jam &times; Bus Jam</p>
+    </div>
+    <button id="muteBtn" class="btn" type="button">Sound On</button>
+  </header>
+
+  <div id="levelStrip" class="level-strip"></div>
+
+  <div class="stats">
+    <div class="stat"><div class="stat-lbl">Moves Left</div><div id="movesVal" class="stat-val">7</div></div>
+    <div class="stat"><div class="stat-lbl">Blocks Left</div><div id="leftVal" class="stat-val">2</div></div>
+    <div class="stat"><div class="stat-lbl">Coins</div><div id="coinsVal" class="stat-val">150</div></div>
+  </div>
+
+  <div class="queue-card">
+    <span class="q-lbl">Gate Order</span>
+    <div id="queue" class="queue"></div>
+  </div>
+
+  <div class="board-wrap" id="boardWrap">
+    <div id="board" class="board"></div>
+    <div id="overlay" class="overlay" aria-live="polite">
+      <div id="ovBadge" class="ov-badge near">SO CLOSE</div>
+      <h2 id="ovTitle">Out of Moves!</h2>
+      <p id="ovSub"></p>
+      <div class="ov-actions">
+        <button id="ovRevive" class="btn revive" type="button">+4 Moves (50 Coins)</button>
+        <div class="ov-row">
+          <button id="ovRetry" class="btn" type="button">Replay</button>
+          <button id="ovNext" class="btn primary" type="button">Next Level</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="dpad" aria-label="Move selected block">
+      <button class="u" data-dir="U" type="button">&#9650;</button>
+      <button class="l" data-dir="L" type="button">&#9664;</button>
+      <button class="d" data-dir="D" type="button">&#9660;</button>
+      <button class="r" data-dir="R" type="button">&#9654;</button>
+    </div>
+    <div class="side-actions">
+      <button id="undoBtn" class="btn" type="button">Undo</button>
+      <button id="resetBtn" class="btn" type="button">Reset</button>
+    </div>
+  </div>
+
+  <div class="hint">
+    Swipe any block (or tap a block &amp; arrow/neighbor) to clear the way. Only the color shown in the <strong>top gate</strong> can exit!
+  </div>
+</div>
+<script src="./sim.js"></script>
+<script src="./levels.js"></script>
+<script src="./game.js"></script>
+</body>
+</html>

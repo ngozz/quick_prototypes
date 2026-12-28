@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-27",
+  "updated_at": "2026-12-28",
   "rules": {
     "count_per_run": 2,
     "concept": "Draw from past/present well-known games/themes AND/OR popular modern casual mobile games, with a genuinely unique turn-to-turn gameplay twist or 2-game mashup. Never ship a thin reskin or quota wrapper.",
@@ -9,7 +9,10 @@
   "existing_prototypes": [
     "big_catch",
     "blast_yard",
+    "burn_down",
     "chroma_core",
+    "dam_break",
+    "dart_pop",
     "flux_link",
     "fold",
     "inkfold",
@@ -33,6 +36,24 @@
       "revive_hook": "Two near-miss revives: defuse hit mine or +3 extra picks for 50 play coins",
       "added_at": "2026-12-27",
       "status": "rejected"
+    },
+    {
+      "slug": "tray_jam",
+      "title": "Tray Jam",
+      "base_games": "Rush Hour × Triple Match",
+      "twist": "Unblock directional crates to launch them into a 5-slot match-3 tray — exit order matters so the tray never overflows",
+      "revive_hook": "Tray Overflow detects waiting pairs (2 of 3) and offers +1 extra tray slot for 50 play coins",
+      "added_at": "2026-12-28",
+      "status": "pending"
+    },
+    {
+      "slug": "gate_queue",
+      "title": "Gate Queue",
+      "base_games": "Color Block Jam × Bus Jam",
+      "twist": "Slide colored blocks inside a tight grid where only the active front color in the top gate queue can exit",
+      "revive_hook": "BFS-tuned tight move budget triggers '1 block left!' fail state with +4 extra moves for 50 play coins",
+      "added_at": "2026-12-28",
+      "status": "pending"
     }
   ],
   "rejected_ideas": [
