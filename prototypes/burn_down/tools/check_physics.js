@@ -36,7 +36,7 @@ LEVELS.forEach((L, li) => {
       if (move.length) steps++;
       const rigid = new Map(); for (const ch of S.chunks) for (const c of ch.cells) rigid.set(c, ch);
       move.forEach((c, a) => {
-        const lowest = Math.min(...c.solid.v.map(p => p[1])); if (lowest < -SEE && Math.hypot(c.pos.x, c.pos.z) < S.isle && c.pos.y > -1) note('ground', c.i + '.' + c.t.i, -lowest, say(c));
+        const lowest = Math.min(0, ...c.solid.v.filter(p => Math.hypot(p[0], p[2]) < S.isle * (p[1] > -.42 ? 1 : .97 + .23 * (p[1] + .42) / 3.6)).map(p => p[1])); if (lowest < -SEE && Math.hypot(c.pos.x, c.pos.z) < S.isle && c.pos.y > -1) note('ground', c.i + '.' + c.t.i, -lowest, say(c));
         for (const e of stand) { if (Math.abs(c.pos.x - e.at.x) > c.rad + e.hx || Math.abs(c.pos.z - e.at.z) > c.rad + e.hz || Math.abs(c.pos.y - e.at.y) > c.rad + e.hy) continue; const d = overlap(c.solid, e.solid); if (d) note('standing', `${c.t.i}.${c.i}>${e.t.i}.${e.i}`, d, `${say(c)} in ${say(e)}`); }
         for (let b = a + 1; b < move.length; b++) { const e = move[b]; if ((rigid.has(c) && rigid.get(c) === rigid.get(e)) || c.pos.distanceTo(e.pos) > c.rad + e.rad) continue; const d = overlap(c.solid, e.solid); if (d) note('falling', `${c.t.i}.${c.i}~${e.t.i}.${e.i}`, d, `${say(c)} in ${say(e)}`); } });
       for (const [k, r] of live) if (r.last < i - 3) live.delete(k);

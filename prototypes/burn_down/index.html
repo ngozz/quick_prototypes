@@ -44,6 +44,10 @@ button:focus-visible{outline:4px solid var(--mint);outline-offset:2px}
 #grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:4px}
 #grid button{height:58px;border-radius:15px;background:#3a3167;font:400 23px/1 'Lilita One',sans-serif}
 #grid .done{background:#17795c}#grid .cur{outline:3px solid var(--sun)}
+.stars{display:flex;justify-content:center;gap:6px}.stars svg{display:block;width:100%;fill:#ffffff26}.stars .on svg{fill:#ffc93d}
+#big .stars{margin:10px 0 2px;-webkit-text-stroke:0}#big .stars i{width:58px}#big .stars i:nth-child(2){width:72px;margin-top:-8px}#big .stars svg{stroke:#2a0f1f;stroke-width:1.6;overflow:visible;fill:#4a3f7d}#big .stars .on svg{animation:star .5s both cubic-bezier(.2,1.8,.4,1);fill:#ffc93d}#big .stars i:nth-child(1) svg{animation-delay:.35s}#big .stars i:nth-child(2) svg{animation-delay:.55s}#big .stars i:nth-child(3) svg{animation-delay:.75s}
+@keyframes star{0%{transform:scale(0) rotate(-60deg)}100%{transform:none}}
+#grid .stars{gap:1px;margin-top:3px}#grid .stars i{width:13px}
 @media (prefers-reduced-motion:reduce){#big,#nin{animation-duration:.01s!important}}
 </style></head><body>
 <div id="app">

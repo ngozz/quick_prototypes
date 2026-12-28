@@ -21,6 +21,7 @@ const play = {
   crash(p) { if (ok('h', .07)) { noise(.3 + p * .5, 1500, 90, .35 + p * .6); tone('sine', 95, 34, .35, .3 + p * .5); for (let i = 0; i < 3; i++) noise(.05, 1900, 900, .3, 'bandpass', .05 + R() * .25); } },
   boom() { if (ok('b', .06)) { noise(1.1, 2600, 50, 1.2); tone('sine', 120, 26, .8, 1); } },
   whoosh() { if (ok('w', .05)) noise(.5, 700, 4200, .22, 'bandpass'); },
+  fuse() { if (ok('f', .1)) noise(.6, 3000, 7500, .22, 'highpass'); },
   pop() { if (ok('p', .05)) { noise(.4, 3800, 900, .35, 'bandpass'); tone('sine', 220, 60, .25, .35); } },
   ninja(n) { if (AC && on) { const f = 440 * Math.pow(2, [0, 2, 4, 7, 9][n % 5] / 12 + Math.min(2, Math.floor(n / 5)) * .5); tone('triangle', f, f * 1.5, .16, .3); } },
   win() { if (AC && on) [0, 4, 7, 12, 16].forEach((s, i) => tone('triangle', 392 * Math.pow(2, s / 12), 392 * Math.pow(2, s / 12), .6, .28, i * .09)); },
