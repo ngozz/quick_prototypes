@@ -1,6 +1,8 @@
 /* Every game on the home screen. Newest date is featured at the top.
    To add one: create prototypes/<id>/ with index.html and cover.webp, then add a line here. */
 window.PROTOTYPES = [
+  { id: 'dart_pop', name: 'Dart Pop', date: '2026-12-28', controls: 'Hold and release',
+    about: 'Throw darts through a crowd of balloon people. Every pop pushes the others, so line them up and clear 20 levels with few darts. Glass, spikes, TNT, shields, flyers and mirrors.' },
   { id: 'lantern_garden', name: 'Lantern Garden', date: '2026-12-24', controls: 'Drag and tap',
     about: 'Hang lanterns in a night garden and give every flower exactly the light it wants. Lanterns block each other, so shadows matter as much as light. Ten handmade puzzles.' },
   { id: 'one_thread', name: 'One Thread', date: '2026-12-24', controls: 'Drag or tap',

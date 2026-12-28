@@ -24,6 +24,7 @@ Anything else a game needs (scripts, source art, tools) stays in its own folder.
 
 ## Tools
 
+- `prototypes/dart_pop/tools/check_levels.js` plays every Dart Pop level without graphics. It checks that nobody ever overlaps, that darts stay inside and that the aim preview is exact, and reports the fewest darts needed and how often three kinds of player win. Run it with Node after changing a level or the rules in `sim.js`.
 - `prototypes/wood_puzzle/tools/build_level.py` cuts `source/portrait.png` into pieces and generates a pile that can be won.
 - `prototypes/lantern/check_winnable.py` checks whether every Lantern level can be solved.
 - `prototypes/one_thread/tools/check_levels.js` finds the least thread that finishes each One Thread picture and how often two simple players win. Run it with Node after changing a picture or the rules in `sim.js`.
