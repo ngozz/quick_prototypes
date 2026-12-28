@@ -14,7 +14,8 @@ const ok = (k, gap) => { if (!AC || !on) return false; const t = AC.currentTime;
 function tone(type, f0, f1, d, v, at = 0) { const t = AC.currentTime + at, o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(out); o.start(t); o.stop(t + d); }
 function noise(d, f0, f1, v, type = 'lowpass', at = 0) { const t = AC.currentTime + at, s = AC.createBufferSource(), l = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = noiseBuf; l.type = type; l.frequency.setValueAtTime(f0, t); l.frequency.exponentialRampToValueAtTime(f1, t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d); s.connect(l).connect(g).connect(out); s.start(t, R()); s.stop(t + d); }
 const play = {
-  throw() { if (ok('t', .03)) noise(.3, 500, 2600, .3, 'bandpass'); },
+  throw() { if (ok('t', .03)) { noise(.42, 380, 1900, .34, 'bandpass'); tone('sine', 150, 70, .3, .16); } },
+  ash() { if (ok('a', .05)) { noise(.16, 900, 140, .5); noise(.7, 5200, 1500, .16, 'bandpass', .05); } },
   light() { if (ok('l', .09)) noise(.35, 2400, 500, .3, 'bandpass'); },
   crack() { if (ok('c', .08)) { tone('sawtooth', 130, 48, .5, .16); for (let i = 0; i < 4; i++) noise(.06, 2200, 700, .5, 'bandpass', i * .07 + R() * .04); } },
   crash(p) { if (ok('h', .07)) { noise(.3 + p * .5, 1500, 90, .35 + p * .6); tone('sine', 95, 34, .35, .3 + p * .5); for (let i = 0; i < 3; i++) noise(.05, 1900, 900, .3, 'bandpass', .05 + R() * .25); } },

@@ -25,8 +25,9 @@ Anything else a game needs (scripts, source art, tools) stays in its own folder.
 ## Tools
 
 - `prototypes/dam_break/tools/check_levels.js` plays every Lava Break level without graphics and reports the fewest bombs needed, how often a careless and a sensible player win, and how many monsters are left when they lose. Run it with Node after changing a level or the rules in `sim.js`. It takes up to a minute a level, so give it a level number and run several at once.
+- `prototypes/burn_down/tools/check_edge.js` plays Burn Down games and looks for planks, trees or parts inside the island, planks that float, and things that vanish in view. Run it with Node, with a level number, after changing the island or how things fall.
 - `prototypes/burn_down/tools/check_physics.js` plays Burn Down games and measures how deep and how long falling parts overlap anything. It should report 0 deep overlaps. Run it with Node after changing how things fall in `sim.js` or `solid.js`.
-- `prototypes/burn_down/tools/check_levels.js` plays every Burn Down level without graphics and reports the fewest matches needed, how often a careless and a sensible player win, and how many ninjas are left when they lose. Run it with Node after changing a level or the rules in `sim.js`.
+- `prototypes/burn_down/tools/check_levels.js` plays every Burn Down level without graphics and reports the fewest fireballs needed, how often a careless and a sensible player win, and how many ninjas are left when they lose. Run it with Node after changing a level or the rules in `sim.js`.
 - `prototypes/dart_pop/tools/check_levels.js` plays every Dart Pop level without graphics. It checks that nobody ever overlaps, that darts stay inside and that the aim preview is exact, and reports the fewest darts needed and how often three kinds of player win. Run it with Node after changing a level or the rules in `sim.js`.
 - `prototypes/wood_puzzle/tools/build_level.py` cuts `source/portrait.png` into pieces and generates a pile that can be won.
 - `prototypes/lantern/check_winnable.py` checks whether every Lantern level can be solved.
