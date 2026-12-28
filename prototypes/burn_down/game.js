@@ -271,7 +271,7 @@ C.addEventListener('pointerup', e => { if (!ptr || e.pointerId !== ptr.id) retur
 $('again').onclick = () => { snd.wake(); start(n, true); };
 $('pause').onclick = () => { snd.wake(); const g = $('grid'); g.innerHTML = ''; LEVELS.forEach((L, i) => { const b = document.createElement('button'); b.innerHTML = `${i + 1}${starRow(saved.best[i] ? starsFor(saved.best[i], L) : 0)}`; b.setAttribute('aria-label', `Level ${i + 1}, ${L.name}`); b.className = (saved.best[i] ? 'done ' : '') + (i === n ? 'cur' : ''); b.onclick = () => start(i); g.append(b); }); $('snd').textContent = `Sound: ${snd.on ? 'on' : 'off'}`; $('menu').hidden = false; };
 const viewText = () => { $('view').textContent = `Camera: ${view()[0]}`; }; viewText(); $('view').onclick = () => { saved.view = ((saved.view ?? 1) + 1) % VIEWS.length; save(); viewText(); fitYaw = 1e9; };
-const lookText = () => { $('machine').textContent = `Launcher: ${machine().name}`; $('rockfire').textContent = `Rock fire: ${rockFire.names[fireLook()]}`; }; $('machine').onclick = () => { saved.launcher = (MACHINES.indexOf(machine()) + 1) % MACHINES.length; save(); lookText(); }; $('rockfire').onclick = () => { saved.rockfire = (fireLook() + 1) % rockFire.names.length; save(); lookText(); };
+const lookText = () => { $('machine').textContent = `Launcher: ${machine().name}`; $('rockfire').textContent = `Rock fire: ${rockFire.names[fireLook()]}`; }; $('machine').onclick = () => { saved.launcher = (MACHINES.indexOf(machine()) + 1) % MACHINES.length; save(); lookText(); }; $('rockfire').onclick = () => { saved.fire = (fireLook() + 1) % rockFire.names.length; save(); lookText(); };
 $('resume').onclick = () => { $('menu').hidden = true; }; $('snd').onclick = () => { snd.toggle(); $('snd').textContent = `Sound: ${snd.on ? 'on' : 'off'}`; };
 addEventListener('resize', resize); document.addEventListener('visibilitychange', () => snd.hush(document.hidden)); C.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -327,9 +327,10 @@ const MACHINES = BurnLaunchers({ T, V, merge, softBox, wood: plainWood }), machi
 const rockM = (() => {
   const w = 512, h = 256, tex = canvasTex(w, h, x => { const im = x.createImageData(w, h), D = im.data, C = [[250, 134, 14], [206, 30, 44], [172, 18, 34]]; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const th = (j + .5) / h * Math.PI, ph = i / w * Math.PI * 2, y = Math.cos(th), px = -Math.cos(ph) * Math.sin(th), a = (Math.atan2(y, px) / Math.PI / 2 + 1.25) % 1, c = C[a * 3 | 0], q = i * .19635 * 1.5, r = j * .3927, k = .56 + .5 * Math.pow(Math.abs(((Math.floor(i / 6) + Math.floor(j / 6)) % 2 ? Math.sin(i / 6 * Math.PI) : Math.sin(j / 6 * Math.PI))), .7), o = (j * w + i) * 4; D[o] = Math.min(255, c[0] * k); D[o + 1] = c[1] * k; D[o + 2] = c[2] * k; D[o + 3] = 255; } x.putImageData(im, 0, 0); });
   const ball = new T.MeshLambertMaterial({ map: tex, emissiveMap: tex, emissive: 0xff7040, emissiveIntensity: .2 }), rope = [], o = new T.Object3D(); for (let s = 0; s < 3; s++) { const b = (s / 3 - .25) * Math.PI * 2; for (let k = 0; k < 13; k++) { const a = .13 + k * .235, p = V(Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)), d = V(Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), -Math.sin(a)); o.position.copy(p); o.quaternion.setFromUnitVectors(UP, d); o.updateMatrix(); rope.push([new T.CapsuleGeometry(.075, .1, 3, 8).applyMatrix4(o.matrix), 0xf0c288]); } }
-  const g = new T.SphereGeometry(1, 28, 20), rg = merge(rope), rm = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x7a4a20, emissiveIntensity: .6 }); return Array.from({ length: 5 }, () => { const m = new T.Group(); m.add(new T.Mesh(g, ball), new T.Mesh(rg, rm)); m.visible = false; sc.add(m); return m; });
+  const g = new T.SphereGeometry(1, 28, 20), rg = merge(rope), rm = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x7a4a20, emissiveIntensity: .6 }); for (const m of [ball, rm]) m.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(1.,.3,.02)*pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.)*1.1;'); };      // lit by its own fire around the edge
+  return Array.from({ length: 5 }, () => { const m = new T.Group(); m.add(new T.Mesh(g, ball), new T.Mesh(rg, rm)); m.visible = false; sc.add(m); return m; });
 })();
-const rockFire = BurnRockFire({ T, V, sc, drop, time: LOOK.time, cam }), fireLook = () => (saved.rockfire ?? 0) % rockFire.names.length;
+const rockFire = BurnRockFire({ T, V, sc, drop, time: LOOK.time, cam }), fireLook = () => (saved.fire ?? 0) % rockFire.names.length;
 const arm = { v: 0, from: 0, cur: null, since: 9, load: 1, yaw: 0, hide: 0 };
 function drawShots(dt, real) {
   const cur = S.throws.reduce((a, q) => q.rock && B.CFG.FLY - q.t < SWING ? q : a, null);
@@ -342,11 +343,11 @@ function drawShots(dt, real) {
   body.rotation.set(0, yaw + arm.yaw, 0); const spot = M.pose(arm.v, clock); body.updateMatrixWorld(); const ROCK = M.rock * M.size;
   const held = spot.applyMatrix4(body.matrixWorld);
   const put = (p, r, spin) => { if (k >= rockM.length) return; const m = rockM[k++]; m.visible = true; m.position.copy(p); m.scale.setScalar(r); m.quaternion.copy(cam.quaternion).multiply(_q2.setFromAxisAngle(_s.set(0, 0, 1), 1.3)).multiply(_q.setFromAxisAngle(_s.set(.3, .9, .1).normalize(), spin)); glow.put(p.x, p.y + r * .5, p.z, r * 7, 1, .34, .06, .3 + Math.sin(clock * 17) * .04 + Math.sin(clock * 29) * .03); };
-  const waits = arm.load > 0 && body.visible; if (waits) put(held, ROCK * s * arm.load, .5); rockFire.rest(held, body.position, yaw, ROCK * s, waits ? arm.load : 0);
+  const waits = arm.load > 0 && body.visible; if (waits) put(held, ROCK * s * arm.load, .5); rockFire.rest(held, body.position, yaw, ROCK * s, waits ? arm.load : 0, arm.v > (M.open ? .03 : .5));
   for (const a of S.throws) if (a.rock) {
     const age = B.CFG.FLY - a.t; if (age < SWING) { if (a !== cur) a.from ||= held.clone(); continue; } if (!a.from) { a.from = held.clone(); a.seed = rr(.1, .9); } a.last ||= a.from.clone();
     const u = cl((age - SWING) / (B.CFG.FLY - SWING), 0, 1), at = (v, o) => { o.copy(a.from).lerp(_s.set(a.x, a.y, a.z), v); o.y += Math.sin(v * Math.PI) * 1.5; return o; }, p = at(u, V()), r = ROCK * (s + (1.08 - s) * u);
-    put(p, r, .5 - u * 5); rockFire.fly(a, p, a.last, r); a.last.copy(p); if (R() < dt * 50) spark(p.x, p.y, p.z, 1.6, HOT, .04, .45, 4);
+    put(p, r, .5 - u * 5); rockFire.fly(a, p, a.last, r); a.last.copy(p); if (R() < dt * 50) { const b = R() * 6.3; _v.set(Math.cos(b), Math.sin(b), 0).applyQuaternion(cam.quaternion).multiplyScalar(r * 1.15).add(p); spark(_v.x, _v.y, _v.z, 1.6, HOT, .04, .45, 4); }
   }
   for (let j = k; j < rockM.length; j++) rockM[j].visible = false; rockFire.end();
 }
@@ -398,6 +399,6 @@ function advance(real) {
   rd.render(sc, cam);
 }
 function frame(now) { requestAnimationFrame(frame); const ms = now - prev; prev = now; if (ms > 26 && ms < 200) { if (++slowFrames > 50 && dpr > 1) { dpr = Math.max(1, dpr - .35); rd.setPixelRatio(dpr); resize(); slowFrames = 0; } } else if (slowFrames > 0) slowFrames -= .5; advance(Math.min(ms / 1000, .05)); }
-lookText(); start(n); window.burnDown = { aim, set machine(v) { saved.launcher = v; }, set rockfire(v) { saved.rockfire = v; }, get marks() { return soots; }, get W() { return W; }, get H() { return H; }, get pitch() { return pitch; }, get info() { return rd.info.render; }, set yaw(v) { yaw = yawTo = v; }, get S() { return S; }, get state() { return state; }, get stage() { return stage; }, start, tap, advance, cam };
+lookText(); start(n); window.burnDown = { aim, set machine(v) { saved.launcher = v; }, set rockfire(v) { saved.fire = v; }, get marks() { return soots; }, get W() { return W; }, get H() { return H; }, get pitch() { return pitch; }, get info() { return rd.info.render; }, set yaw(v) { yaw = yawTo = v; }, get S() { return S; }, get state() { return state; }, get stage() { return stage; }, start, tap, advance, cam };
 if (!manual) requestAnimationFrame(t => { prev = t; frame(t); });
 })();
