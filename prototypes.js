@@ -3,8 +3,8 @@
 window.PROTOTYPES = [
   { id: 'dam_break', name: 'Lava Break', date: '2026-12-28', controls: 'Tap',
     about: 'Bomb one hole and let the lava loose. It fries monsters, heats cracked walls until they burst, burns wood, opens gates and wakes volcanoes. Mind the water. Ten levels, the last one is hard.' },
-  { id: 'burn_down', name: 'Burn Down', date: '2026-12-28', controls: 'Tap, drag to look around',
-    about: 'Throw fireballs at the straw pillars and ropes that hold up ninja buildings, and watch them topple into each other. Gates, cranes, castles, ice pillars, balloons, water tanks and aimed fireworks in ten levels, some of them over three islands.' },
+  { id: 'burn_down', name: 'Fire Strike', date: '2026-12-29', controls: 'Tap',
+    about: 'Shoot burning rocks from a giant slingshot and bring down forts full of toy soldiers. Straw spreads fire fast, TNT breaks concrete, gas rolls out in a wave, and firefighters try to save it all. Fifteen levels on maps of every shape.' },
   { id: 'dart_pop', name: 'Dart Pop', date: '2026-12-28', controls: 'Hold and release',
     about: 'Throw darts through a crowd of balloon people. Every pop pushes the others, so line them up and clear 20 levels with few darts. Glass, spikes, TNT, shields, flyers and mirrors.' },
   { id: 'lantern_garden', name: 'Lantern Garden', date: '2026-12-24', controls: 'Drag and tap',

@@ -2,8 +2,8 @@
    parts, the ground. Also counts broken planks that fly through standing parts, and times the rules.
    Has its own overlap test, so a mistake in the game's collision code still shows up here.
    Run: node check_physics.js [level] [games per level] [path of another sim.js to compare with]
-   Parts that rest on each other touch by nature, so only overlaps deeper than SEE count. deep: more than DEEP.    For another island of a long level: ISLAND=2 node ... */
-const path = require('path'), B = require(process.argv[4] ? path.resolve(process.argv[4]) : '../sim.js'), LEVELS = require('../levels.js').map(L => L.stages ? L.stages[(+process.env.ISLAND || 1) - 1] : L), T = globalThis.THREE;
+   Parts that rest on each other touch by nature, so only overlaps deeper than SEE count. deep: more than DEEP. */
+const path = require('path'), B = require(process.argv[4] ? path.resolve(process.argv[4]) : '../sim.js'), LEVELS = require('../levels.js'), T = globalThis.THREE, INSET = require('../land.js').inset;
 const q = new T.Quaternion(), u = new T.Vector3(), SEE = .08, DEEP = .25, only = +process.argv[2], N = +process.argv[3] || 12;
 
 /* A part as a solid: corners, face directions, edge directions. A roof is a wedge, all else is a box */
@@ -36,7 +36,7 @@ LEVELS.forEach((L, li) => {
       if (move.length) steps++;
       const rigid = new Map(); for (const ch of S.chunks) for (const c of ch.cells) rigid.set(c, ch);
       move.forEach((c, a) => {
-        const lowest = Math.min(0, ...c.solid.v.filter(p => Math.hypot(p[0], p[2]) < S.isle * (p[1] > -.42 ? 1 : .97 + .23 * (p[1] + .42) / 3.6)).map(p => p[1])); if (lowest < -SEE && Math.hypot(c.pos.x, c.pos.z) < S.isle && c.pos.y > -1) note('ground', c.i + '.' + c.t.i, -lowest, say(c));
+        const lowest = Math.min(0, ...c.solid.v.filter(p => S.land.sd(p[0], p[2]) < -INSET(p[1])).map(p => p[1])); if (lowest < -SEE && S.land.sd(c.pos.x, c.pos.z) < 0 && c.pos.y > -1) note('ground', c.i + '.' + c.t.i, -lowest, say(c));
         for (const e of stand) { if (Math.abs(c.pos.x - e.at.x) > c.rad + e.hx || Math.abs(c.pos.z - e.at.z) > c.rad + e.hz || Math.abs(c.pos.y - e.at.y) > c.rad + e.hy) continue; const d = overlap(c.solid, e.solid); if (d) note('standing', `${c.t.i}.${c.i}>${e.t.i}.${e.i}`, d, `${say(c)} in ${say(e)}`); }
         for (let b = a + 1; b < move.length; b++) { const e = move[b]; if ((rigid.has(c) && rigid.get(c) === rigid.get(e)) || c.pos.distanceTo(e.pos) > c.rad + e.rad) continue; const d = overlap(c.solid, e.solid); if (d) note('falling', `${c.t.i}.${c.i}~${e.t.i}.${e.i}`, d, `${say(c)} in ${say(e)}`); } });
       for (const [k, r] of live) if (r.last < i - 3) live.delete(k);
@@ -48,6 +48,6 @@ LEVELS.forEach((L, li) => {
   }
   console.log(`${li + 1} ${L.name}: ${N} games, longest ${longest.toFixed(1)} s, step while things fall ${pct(ms, .5).toFixed(2)} ms, 99% ${pct(ms, .99).toFixed(2)}, max ${Math.max(0, ...ms).toFixed(1)}`);
   for (const k in kinds) { const l = kinds[k], f = l.reduce((a, r) => a + r.n, 0); console.log(`   ${k.padEnd(9)} ${String(l.length).padStart(4)} overlaps, ${String(l.filter(r => r.depth > DEEP).length).padStart(3)} deep, ${(f / N).toFixed(1)} frames a game, depth median ${pct(l.map(r => r.depth), .5).toFixed(2)} max ${Math.max(0, ...l.map(r => r.depth)).toFixed(2)}, longest ${Math.max(0, ...l.map(r => r.n))} frames`); }
-  console.log(`   planks    ${(thru / Math.max(1, planks) * 100).toFixed(1)}% of flying plank frames are inside a standing part, ${(thruMove / Math.max(1, planks) * 100).toFixed(1)}% inside a falling one. Ninjas in the air: ${(menIn / Math.max(1, men) * 100).toFixed(1)}% inside a standing part`);
+  console.log(`   planks    ${(thru / Math.max(1, planks) * 100).toFixed(1)}% of flying plank frames are inside a standing part, ${(thruMove / Math.max(1, planks) * 100).toFixed(1)}% inside a falling one. Soldiers in the air: ${(menIn / Math.max(1, men) * 100).toFixed(1)}% inside a standing part`);
   for (const r of worst.sort((a, b) => b.depth - a.depth).slice(0, 4)) if (r.depth > SEE) console.log(`     ${r.depth.toFixed(2)} deep for ${r.n} frames: ${r.what} (${r.kind}), seed ${r.seed}, ${r.at.toFixed(2)} s`);
 });

@@ -1,4 +1,4 @@
-/* Burn Down: solid shapes and where they touch. No game rules in here, sim.js decides what a touch means.
+/* Fire Strike: solid shapes and where they touch. No game rules in here, sim.js decides what a touch means.
    A part is a box, a roof is a wedge. make() builds the shape, put() moves it, meet() finds the touching points of two. */
 (function (root) {
 'use strict';
