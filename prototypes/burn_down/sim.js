@@ -28,6 +28,9 @@ const CFG = {
   HOSE: 4.2,         // how far a firefighter can spray, QUENCH: seconds to put one fire out, DAMP: how fast a fire still burns while he sprays it
   QUENCH: 2.5,
   DAMP: .4,
+  GRASS: .19,        // seconds for fire to get from one tuft of grass to the next
+  WALL: .3,          // houses closer than this burn together, STRAW: the same for straw
+  STRAW: .65,
   MELT: .55,         // how much of an ice pillar one hit melts. 1 is all of it
   WET: 3.4,          // reach of the water from a tank, and WETFOR: seconds until what got wet can burn again
   WETFOR: 4,
@@ -35,7 +38,7 @@ const CFG = {
 /* burn: seconds until a post or the whole part gives way, 0 does not burn.   mass: weight for its size.   straw: burns fast and sets fire to what stands near it
    concrete: an explosion breaks it.   metal: nothing breaks it, it only falls when what is under it goes */
 const KIND = {
-  room: { burn: 1.8, mass: 1, four: true }, brick: { burn: 0, mass: 1.7, concrete: true }, base: { burn: 0, mass: 3, concrete: true }, barn: { burn: .95, mass: .6, four: true, straw: true }, vault: { burn: 0, mass: 2, metal: true }, plate: { burn: 0, mass: 1.5, metal: true }, iron: { burn: 0, mass: 2.6, metal: true }, deck: { burn: 3, mass: 1.2 }, roof: { burn: 2.6, mass: .6 },
+  room: { burn: 1.8, mass: 1, four: true }, brick: { burn: 0, mass: 1.7, concrete: true }, base: { burn: 0, mass: 3, concrete: true }, barn: { burn: 1.05, mass: .6, four: true, straw: true }, vault: { burn: 0, mass: 2, metal: true }, plate: { burn: 0, mass: 1.5, metal: true }, iron: { burn: 0, mass: 2.6, metal: true }, deck: { burn: 3, mass: 1.2 }, roof: { burn: 2.6, mass: .6 },
   pole: { burn: 2.7, mass: 1 }, straw: { burn: .75, mass: .5, weak: true, straw: true }, col: { burn: 0, mass: 2, concrete: true }, rope: { burn: .6, mass: .1, weak: true }, cage: { burn: 1.8, mass: 1, four: true },
   ice: { burn: 99, mass: 1.6, weak: true, ice: true }, tank: { burn: 0, mass: 1.4 },      // ice never burns: heat melts it. A tank is full of water
 };
@@ -94,6 +97,30 @@ function planksOf(o) {
   return P;
 }
 
+/* ---------- grass ----------
+   Carpets of dry grass carry fire from house to house, to TNT and gas, and to whoever stands or walks in them. Together with walls that touch and
+   bridges they are the only links: fire never jumps over open ground. A carpet is a row of points with a width, made into tufts about TUFT apart */
+const TUFT = .44;
+function sow(S, L) {
+  const G = S.grass = [], seg = (x, z, a, b, c, d) => { const u = c - a, v = d - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v || 1))); return Math.hypot(x - a - u * t, z - b - v * t); };
+  const M = S.cells.filter(c => c.y0 < .1), E = S.land.E; if (!(L.grass || []).length) return;
+  for (let i = Math.ceil(-E / TUFT); i <= E / TUFT; i++) for (let j = Math.ceil(-E / TUFT); j <= E / TUFT; j++) {
+    const n = Math.sin(i * 12.9 + j * 78.2) * 43758.5, h = n - Math.floor(n), x = (i + (j % 2 ? .25 : -.25) + (h - .5) * .3) * TUFT, z = (j + (h * 7 % 1 - .5) * .3) * TUFT; if (S.land.sd(x, z) > -.3) continue;
+    let near = 9; for (const g of L.grass) { const w = g.w || .62; for (let k = 0; k + 3 < g.length || k === 0; k += 2) near = Math.min(near, seg(x, z, g[k], g[k + 1], g[k + 2] ?? g[k], g[k + 3] ?? g[k + 1]) - w); } if (near > 0) continue;
+    if (M.some(c => Math.abs(x - c.at.x) < c.hx + .06 && Math.abs(z - c.at.z) < c.hz + .06 && !(c.hx < .4 && c.hz < .4))) continue; G.push({ x, z, h, pos: V(x, .3, z), hx: .4, hy: .1, hz: .3, lit: 0, gone: false, wet: 0, next: [], homes: [], things: [], id: G.length }); }
+  for (const a of G) { for (const b of G) if (a !== b && Math.hypot(a.x - b.x, a.z - b.z) < TUFT * 1.75) a.next.push(b);
+    for (const t of S.builds) if (t.cells.some(c => c.y0 < .1 && Math.hypot(Math.max(0, Math.abs(a.x - c.at.x) - c.hx), Math.max(0, Math.abs(a.z - c.at.z) - c.hz)) < .5)) a.homes.push(t); for (const q of S.props) if (Math.hypot(q.x - a.x, q.z - a.z) < q.r + .35) a.things.push(q); }
+}
+const kindle = (S, g, d = 0) => { if (!g.lit && !g.gone && g.wet < S.t) { g.lit = S.t + d; return true; } return false; };
+function blaze(S) {
+  const t = S.t, beat = t > (S.gt || 0); if (beat) S.gt = t + .1;
+  for (const g of S.grass) { if (g.gone || !g.lit || g.lit > t) { if (beat && !g.lit && !g.gone) for (const h of g.homes) if (h.cells.some(c => c.st === 'stand' && c.fire && c.y0 < 1.3 && t - c.lit > .45)) { kindle(S, g); break; } continue; }
+    const a = t - g.lit; if (a > CFG.GRASS && !g.on) { g.on = true; for (const b of g.next) kindle(S, b, g.h * .05); }
+    if (a > .3 && !g.did) { g.did = true; for (const h of g.homes) for (const c of h.cells) if (c.st === 'stand' && c.y0 < 1.3 && burns(c) && Math.hypot(Math.max(0, Math.abs(c.at.x - g.x) - c.hx), Math.max(0, Math.abs(c.at.z - g.z) - c.hz)) < 1.3) { if (!c.k.ice) lightNear(S, c, g.x, g.z); else if (!(c.warm > t)) { c.warm = t + 3; melt(S, c, CFG.MELT); } } for (const q of g.things) lightProp(S, q, .1); }      // ice at the end of a carpet melts like from one rock
+    if (beat && a < 1.5) for (const m of S.guys) if (m.st === 'ground' && Math.hypot(m.pos.x - g.x, m.pos.z - g.z) < .5) hurt(S, m, V(m.pos.x - g.x, 0, m.pos.z - g.z + .01).normalize().multiplyScalar(2));
+    if (a > 1.7) g.gone = true; }
+}
+
 /* ---------- set up a level ---------- */
 const PILE = 72;
 function make(L, seed = 1, on = () => {}) {
@@ -121,6 +148,7 @@ function make(L, seed = 1, on = () => {}) {
     t.order = [...t.cells].sort((a, b) => a.y0 - b.y0); t.lo = [0, 1, 2].map(k => Math.min(...t.cells.map(c => c.s.lo[k]))); t.hi = [0, 1, 2].map(k => Math.max(...t.cells.map(c => c.s.hi[k]))); S.builds.push(t);
   });
   for (const [kind, x, z] of L.props || []) S.props.push({ kind, x, z, lit: 0, gone: false, r: kind === 'tree' ? .5 : kind === 'hay' ? .6 : .4, s: S.rr(.85, 1.2), down: 0 });
+  sow(S, L);
   for (const p of S.props) { const h = p.kind === 'tree' ? 1.25 * p.s : .45, r = p.kind === 'tree' ? .3 : p.r * .85; p.box = SO.make(r, h, r); SO.put(p.box, V(p.x, h, p.z), new T.Quaternion()); }
   for (const [x, z, kind, x2, z2] of L.guys || []) { const g = guy(null, x, 0, z, kind); if (x2 !== undefined) g.to = [x2, z2]; }
   for (const p of L.paras || []) { const g = guy(null, 0, p.y, 0, 'p'); g.st = 'para'; g.fly = { x: 0, z: 0, v: .4, a: 0, ...p }; S.paras.push(g); glide(S, g, 0); }
@@ -145,17 +173,21 @@ const burns = c => c.k.burn > 0;
 function melt(S, c, k) { if (c.st !== 'stand') return; c.melt = (c.melt || 0) + k; S.on('drip', c, k); if (c.melt >= 1) { c.v.set(0, 0, 0); S.on('melted', c); shatter(S, c, 1.8, false); } }
 /* The fire on part c is out, and it stays wet for a while */
 function quench(S, c) { c.wet = S.t + CFG.WETFOR; c.rocks = 0; if (!c.fire) return; c.fire = false; c.lit = 0; for (const q of c.posts) if (!q.gone) { q.lit = 0; q.up = false; } S.on('steam', c.pos); }
+const dampen = (S, g) => { g.lit = 0; g.on = g.did = false; g.wet = S.t + CFG.WETFOR; };
 /* A broken tank: puts out every fire around it, and nothing there burns again for a while */
 function douse(S, p) {
   const r = CFG.WET; for (const c of S.cells) { if (c.st === 'gone' || !burns(c)) continue; _a.set(Math.max(0, Math.abs(c.pos.x - p.x) - c.hx), Math.max(0, Math.abs(c.pos.y - p.y) - c.hy - 1), Math.max(0, Math.abs(c.pos.z - p.z) - c.hz)); if (_a.length() <= r) quench(S, c); }
+  for (const g of S.grass) if (!g.gone && Math.hypot(g.x - p.x, g.z - p.z) < r) dampen(S, g);
   for (const ch of S.chunks) if (!ch.cells.some(c => c.fire)) ch.fire = false; for (const k of S.loose) if (k.fire && k.pos.distanceTo(p) < r + .5) k.fire = 0; for (const q of S.props) if (q.lit && !q.gone && (q.kind === 'hay' || q.kind === 'tree') && Math.hypot(q.x - p.x, q.z - p.z) < r) q.lit = 0; S.patches = S.patches.filter(q => Math.hypot(q.x - p.x, q.z - p.z) > r);
 }
 function light(S, c, i, delay = 0) { const p = c.posts[i]; if (c.k.ice) return melt(S, c, .12); if (c.st !== 'stand' || !burns(c) || p.lit || c.wet > S.t) return; p.lit = S.t + delay; if (!c.lit || p.lit < c.lit) c.lit = p.lit; c.fire = true; S.on('light', c, p); }
 function lightAll(S, c, d = 0) { c.posts.forEach((p, i) => light(S, c, i, d + i * .07)); }
 function lightNear(S, c, x, z) { let b = 0, bd = 1e9; c.posts.forEach((p, i) => { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; b = i; } }); light(S, c, b); }
 function lightProp(S, p, d = 0) { if (!p.gone && !p.lit) { p.lit = S.t + d; S.on('prop', p); } }
-function ignite(S, x, y, z, r) {
-  for (const c of S.cells) if (c.st === 'stand' && burns(c) && y > c.y0 - r && y < c.top + r) { const dy = Math.max(0, c.y0 - y, y - c.top); if (c.k.four) c.posts.forEach((p, i) => { if (Math.hypot(p.x - x, p.z - z, dy) < r) light(S, c, i, .05); }); else if (Math.hypot(Math.max(0, Math.abs(c.pos.x - x) - c.hx), Math.max(0, Math.abs(c.pos.z - z) - c.hz), dy) < r * .8) light(S, c, 0, .05); }
+/* embers: glowing pieces of a broken house. They set off TNT and burn soldiers, but light no other house and no grass */
+function ignite(S, x, y, z, r, embers) {
+  if (y < 1.6 && !embers) for (const g of S.grass) if (Math.hypot(g.x - x, g.z - z) < Math.max(.4, r * .75)) kindle(S, g, .05);
+  if (!embers) for (const c of S.cells) if (c.st === 'stand' && burns(c) && y > c.y0 - r && y < c.top + r) { const dy = Math.max(0, c.y0 - y, y - c.top); if (c.k.four) c.posts.forEach((p, i) => { if (Math.hypot(p.x - x, p.z - z, dy) < r) light(S, c, i, .05); }); else if (Math.hypot(Math.max(0, Math.abs(c.pos.x - x) - c.hx), Math.max(0, Math.abs(c.pos.z - z) - c.hz), dy) < r * .8) light(S, c, 0, .05); }
   if (y < 2.4) { for (const p of S.props) if (Math.hypot(p.x - x, p.z - z) < r + p.r) lightProp(S, p, .1);
     for (const g of S.guys) if (g.st === 'ground' && Math.hypot(g.pos.x - x, g.pos.z - z) < r * .8) hurt(S, g, V(g.pos.x - x, 0, g.pos.z - z).normalize().multiplyScalar(2)); }
   for (const b of S.bridges) if (!b.cut) for (const k of b.segs) if (!k.lit && Math.hypot(k.pos.x - x, k.pos.y - y, k.pos.z - z) < r) k.lit = S.t;
@@ -169,7 +201,7 @@ function land(S, a) {
   if (a.bridge && !a.bridge.cut) { for (let i = -1; i < 2; i++) { const k = a.bridge.segs[a.seg + i]; if (k) k.lit ||= S.t; } return; }      // the fire runs both ways from here
   if (a.guy && (a.guy.st === 'para' || a.guy.st === 'ground' || a.guy.st === 'in')) { const g = a.guy, c = g.cell; hurt(S, g, _a.set(-(a.dir ? a.dir.x : 0) * 2, 0, -3), true); if (g.st === 'para' || (g.st === 'fly' && g.kind === 'p')) return; if (c && c.st === 'stand' && burns(c)) lightSide(S, c, { x: 0, z: 1 }); if (!c) ignite(S, a.x, a.y, a.z, 1.1); return; }
   if (a.cell && a.cell.st === 'stand') { if (a.cell.type === 'tank') { a.cell.v.set(0, 0, 0); return shatter(S, a.cell, 2.6, false); } if (!burns(a.cell)) return S.on('fizz', a); return lightSide(S, a.cell, a.dir); }
-  ignite(S, a.x, a.y, a.z, 1.25); if (a.y < 1) S.patches.push({ x: a.x, z: a.z, r: 1.25, end: S.t + 1.6 });
+  ignite(S, a.x, a.y, a.z, 1); if (a.y < 1) S.patches.push({ x: a.x, z: a.z, r: 1, end: S.t + 1.6 });
 }
 
 /* ---------- people ---------- */
@@ -196,8 +228,8 @@ function duty(S, g, dt) {
   const c = g.cell; if (g.kind === 'b' && !(c && c.fire)) { g.walk += dt * .8; if (c) { const w = Math.max(.1, c.hx - .38), u = (g.x0 / w + 1 + g.walk / w) % 4, q = u < 2 ? u - 1 : 3 - u; g.lp.x = q * w; g.face = u < 2 ? 1 : -1; if (c.st === 'stand') g.pos.copy(g.lp).applyQuaternion(c.q).add(c.pos); } else if (g.to) { const l = Math.hypot(g.to[0] - g.x0, g.to[1] - g.z0) || 1, u = (g.walk / l) % 2, q = u < 1 ? u : 2 - u; g.pos.set(g.x0 + (g.to[0] - g.x0) * q, 0, g.z0 + (g.to[1] - g.z0) * q); g.face = (u < 1 ? 1 : -1) * Math.sign(g.to[0] - g.x0 || 1); } }
   if (g.kind !== 'f') return; const near = e => Math.hypot(Math.max(0, Math.abs(e.pos.x - g.pos.x) - e.hx), Math.max(0, Math.abs(e.pos.y - g.pos.y - .5) - e.hy), Math.max(0, Math.abs(e.pos.z - g.pos.z) - e.hz));
   const own = c && c.t.cells.find(e => e.fire && e.st === 'stand'); if (own) { g.aim = own; g.work = 0; return; }      // his own house: he tries, but he is too close to the fire
-  if (g.aim && !(g.aim.st === 'stand' && g.aim.fire)) g.aim = null; if (!g.aim) { let bd = CFG.HOSE; for (const e of S.cells) if (e.st === 'stand' && e.fire && e.lit < S.t - .35) { const d = near(e); if (d < bd) { bd = d; g.aim = e; } } g.work = 0; if (!g.aim) return; }
-  g.work += dt; g.face = g.aim.pos.x > g.pos.x ? 1 : -1; const slow = dt * (1 - CFG.DAMP); g.aim.lit += slow; for (const q of g.aim.posts) if (q.lit && !q.gone) q.lit += slow;
+  if (g.aim && !(g.aim.st === 'stand' && g.aim.fire)) g.aim = null; if (!g.aim) { let bd = CFG.HOSE; for (const e of S.cells) if (e.st === 'stand' && e.fire && e.lit < S.t - .35) { const d = near(e); if (d < bd) { bd = d; g.aim = e; } } g.work = 0; if (!g.aim) { const q = (S.t > (g.look || 0) || g.hose) && S.grass.filter(e => e.lit && e.lit < S.t && !e.gone && Math.hypot(e.x - g.pos.x, e.z - g.pos.z) < CFG.HOSE * .6).sort((a, b) => Math.hypot(a.x - g.pos.x, a.z - g.pos.z) - Math.hypot(b.x - g.pos.x, b.z - g.pos.z))[0]; g.look = S.t + .1; g.hose = q || null; if (q && (g.wait = (g.wait || 0) + dt) > .3) { g.wait = 0; for (const e of S.grass) if (!e.gone && Math.hypot(e.x - q.x, e.z - q.z) < .8) dampen(S, e); } return; } }
+  g.hose = null; g.work += dt; g.face = g.aim.pos.x > g.pos.x ? 1 : -1; const slow = dt * (1 - CFG.DAMP); g.aim.lit += slow; for (const q of g.aim.posts) if (q.lit && !q.gone) q.lit += slow;
   if (g.work > CFG.QUENCH * Math.min(2, g.aim.rocks || 1)) {      // a second rock on the same fire is too much for him
     quench(S, g.aim); g.aim = null; for (const q of S.props) if (q.lit && !q.gone && q.kind === 'hay' && Math.hypot(q.x - g.pos.x, q.z - g.pos.z) < CFG.HOSE) q.lit = 0; }
 }
@@ -222,16 +254,16 @@ const upright = c => c.st === 'stand';
 /* Part c and everything that rests only on it */
 function groupOf(c) { const G = new Set([c]); for (let more = true; more;) { more = false; for (const e of c.t.order) if (upright(e) && !G.has(e) && e.under.length) { const u = e.under.filter(upright); if (u.length && u.every(x => G.has(x))) { G.add(e); more = true; } } } return [...G]; }
 function centre(g, out) { let m = 0; out.set(0, 0, 0); for (const e of g) { m += e.mass; out.addScaledVector(e.at, e.mass); } return out.multiplyScalar(1 / m); }
-/* The points under part c that still carry it. The middles of the posts, or with rim .1 their outer sides */
+/* The points under part c that still carry it. The middles of the posts, or with rim .1 their outer sides. A burning room carries what is on it until it gives way, so nothing leans and all of it comes straight down */
 function holds(c, rim = 0) {
   const pts = []; for (const e of c.under) if (upright(e)) { const x0 = Math.max(c.at.x - c.hx, e.at.x - e.hx), x1 = Math.min(c.at.x + c.hx, e.at.x + e.hx), z0 = Math.max(c.at.z - c.hz, e.at.z - e.hz), z1 = Math.min(c.at.z + c.hz, e.at.z + e.hz);
-    if (e.k.four && e.type !== 'cage') { for (const p of e.posts) if (!p.gone) pts.push([Math.max(x0, Math.min(x1, p.x + Math.sign(p.dx) * rim)), Math.max(z0, Math.min(z1, p.z + Math.sign(p.dz) * rim))]); } else pts.push([x0, z0], [x1, z0], [x1, z1], [x0, z1]); }
+    if (e.k.four && e.type !== 'cage') { if (e.posts.some(p => !p.gone)) for (const p of e.posts) pts.push([Math.max(x0, Math.min(x1, p.x + Math.sign(p.dx) * rim)), Math.max(z0, Math.min(z1, p.z + Math.sign(p.dz) * rim))]); } else pts.push([x0, z0], [x1, z0], [x1, z1], [x0, z1]); }
   return pts;
 }
 function balance(S, t) {
   for (let again = true, n = 0; again && n < 30; n++) { again = false;
     for (const c of t.order) { if (!upright(c)) continue;
-      if (c.k.four && c.posts.filter(p => p.gone).length > (t.cells.some(e => upright(e) && e.under.includes(c)) ? 2 : 1)) { c.v.set(0, 0, 0); shatter(S, c, 1.5, true); again = true; break; }
+      if (c.k.four && c.posts.filter(p => p.gone).length > 2) { c.v.set(0, 0, 0); shatter(S, c, 1.5, true); again = true; break; }
       if (!c.under.length) continue; const g = groupOf(c), m = centre(g, _p), pts = holds(c), hang = c.under.some(e => e.type === 'rope') || c.type === 'rope';
       if (!pts.length) { fall(S, g, c, null); again = true; break; }
       if (hang) continue; let worst = .06, d = null; for (const q of DIR) { let far = -1e9; for (const p of pts) far = Math.max(far, p[0] * q.x + p[1] * q.z); const over = m.x * q.x + m.z * q.z - far; if (over > worst) { worst = over; d = q; } }
@@ -245,7 +277,7 @@ function fall(S, g, c, d, spin = 0) {
   const piv = d ? V(m.x, c.y0, m.z).addScaledVector(dir, edge - m.x * dir.x - m.z * dir.z) : m.clone();
   const fire = g.some(e => e.fire); let H = 0, W = 0, mass = 0; for (const e of g) { H = Math.max(H, e.top - c.y0); W = Math.max(W, reach(e, dir)); mass += e.mass; e.st = 'chunk'; unhook(S, e); }
   /* r0 and piv: the point it turns around, in the upright build and now. th: how far it has turned, om: how fast. air: nothing holds it. on: what it swings on. fresh: still upright enough to land on its feet */
-  const ch = { t: c.t, cells: g, foot: c, dir, axis: V(dir.z, 0, -dir.x), r0: piv.clone(), piv, th: 0, om: spin || (!d ? (c.type === 'cage' || c.type === 'rope' ? .05 : .32) : .02), v: V(), air: !d, fresh: !d, pushed: !!spin, H, W, mass, com: m, fire, heavy: mass > 1.2, on, edge: V(c.at.x, c.y0, c.at.z).addScaledVector(dir, reach(c, dir)) };
+  const ch = { t: c.t, cells: g, foot: c, dir, axis: V(dir.z, 0, -dir.x), r0: piv.clone(), piv, th: 0, om: spin || (!d ? .03 : .02), down: !d, v: V(), air: !d, fresh: !d, pushed: !!spin, H, W, mass, com: m, fire, heavy: mass > 1.2, on, edge: V(c.at.x, c.y0, c.at.z).addScaledVector(dir, reach(c, dir)) };
   S.chunks.push(ch); S.on('crack', c, g.length);
   for (const e of on) if (e.k.four && e.posts.some(p => p.gone)) { e.st = 'stub'; e.by = ch; e.t.check = true; }
   c.t.check = true;
@@ -291,11 +323,11 @@ function touch(S, ch) {
 }
 function react(S, ch, { c, e, n, sp, o }) {
   const feet = ch.air && ch.fresh && ch.th < .6;
-  if (!e) { if (feet && ch.H > ch.W * 1.7) topple(S, ch, null); else release(S, ch, 1); return; }
+  if (!e) { if (feet && !ch.down && ch.H > ch.W * 1.7) topple(S, ch, null); else release(S, ch, 1); return; }
   if (c.type === 'cage' && ch.cells.length > 2) { free(S, ch, c, .5); for (const r of c.under) if (r.st === 'chunk') { r.v.copy(c.v); shatter(S, r, .5, r.fire); } return; }      // a hanging cage is torn off, the rest falls on
   if (o) { release(S, ch, .8); release(S, o, .8); S.on('hit', e); return; }
   if (ch.fire) lightAll(S, e);
-  if (feet && n[1] < -.6) { if (burns(e) && sp > 3) { S.on('slam', c.pos, 1); ch.v.y *= .55; e.v.set(0, 0, 0); shatter(S, e, 2.6, ch.fire || e.fire); } else topple(S, ch, e); return; }
+  if (feet && n[1] < -.6) { if (burns(e) && sp > 3) { S.on('slam', c.pos, 1); ch.v.y *= .55; e.v.set(0, 0, 0); shatter(S, e, 2.6, ch.fire || e.fire); } else if (ch.down) release(S, ch, .5); else topple(S, ch, e); return; }
   release(S, ch, .6); if (ch.heavy) knock(S, e, ch.dir, ch.fire, ch.mass, false);
 }
 function swing(S, ch, dt) {
@@ -375,7 +407,7 @@ function bump(e, p, r, v) {
   return d < 1e9 ? d : 0;
 }
 function crash(S, c) {                                                          // a part meets the ground
-  const sp = c.v.length(), p = c.pos, big = Math.max(c.hx, c.hz); S.on('crash', p, sp, c.fire, big); shatter(S, c, Math.min(4.2, 1.4 + sp * .22), c.fire); if (c.fire) ignite(S, p.x, .4, p.z, 1.1 + big * .6);
+  const sp = c.v.length(), p = c.pos, big = Math.max(c.hx, c.hz); S.on('crash', p, sp, c.fire, big); shatter(S, c, Math.min(4.2, 1.4 + sp * .22), c.fire); if (c.fire) ignite(S, p.x, .4, p.z, .5 + big * .8, true);
   for (const g of S.guys) if (g.st === 'ground' && Math.hypot(g.pos.x - p.x, g.pos.z - p.z) < 1 + big * .6) hurt(S, g, V(g.pos.x - p.x, 0, g.pos.z - p.z).normalize().multiplyScalar(3));
   for (const q of S.props) if ((q.kind === 'tnt' || q.kind === 'gas' || q.kind === 'works') && Math.hypot(q.x - p.x, q.z - p.z) < .8 + big * .7) lightProp(S, q);
 }
@@ -401,15 +433,16 @@ function boom(S, p, c) {
    A drum with AIM rockets around it that lean out, and SKY rockets standing in the middle. Set off, the two kinds take turns.
    The ones around it are aimed: each looks for a target in its own direction the moment the drum is lit, from where the drum was built, and they always
    go in the same order at the same times. So the same situation lights the same things, whatever the seed. The ones in the middle fly at paratroopers.
-   With none left, they and aimed ones that have nothing to hit burst in the sky at random and do no harm. The drum stays */
-const AIM = 8, SKY = 6, SHOTS = AIM + SKY, TURNS = [0, 3, 6, 1, 4, 7, 2, 5];
+   With none left, they and aimed ones that have nothing to hit burst in the sky at random and do no harm. The drum stays.
+   Only the first HITS targets are hit, the other rockets are for show: one drum should not burn a whole map */
+const HITS = 4, AIM = 8, SKY = 6, SHOTS = AIM + SKY, TURNS = [0, 3, 6, 1, 4, 7, 2, 5];
 /* Where a rocket sits: which way it looks (dx, dz), how far from the middle, how high, how far it leans out */
 const SLOTS = Array.from({ length: SHOTS }, (_, i) => { const a = i < AIM ? i / AIM * Math.PI * 2 : (i - AIM) / (SKY - 1) * Math.PI * 2 + .3, mid = i === SHOTS - 1; return { dx: Math.sin(a), dz: -Math.cos(a), r: i < AIM ? .43 : mid ? 0 : .21, y: i < AIM ? .5 : mid ? .76 : .7, lean: i < AIM ? .62 : mid ? 0 : .16 }; });
 function launcher(S, p, c) {
   const list = TURNS.map((i, k) => ({ i, t: .32 + k * .3 })), gaps = [2, 3, 4, 5, 6, 7]; for (let k = 0; k < SKY; k++) list.push({ i: AIM + k, t: .47 + (k < 2 ? k : gaps.splice(S.R() * gaps.length | 0, 1)[0]) * .3 + S.rr(-.09, .09) }); list.sort((a, b) => a.t - b.t);
   return { p, c, k: null, pos: V(), q: new T.Quaternion(), size: c ? .72 : 1, order: list.map(e => e.i), times: list.map(e => e.t), full: Array(SHOTS).fill(true), aims: null, home: null, n: 0, lit: 0, kick: 0, kx: 0, kz: 0 };
 }
-function setOff(S, w) { if (!w || w.lit) return; w.lit = S.t; w.aims = []; const taken = new Set(); for (const i of TURNS) w.aims[i] = mark(S, w.home, { x: SLOTS[i].dx, z: SLOTS[i].dz }, w.c && w.c.t, taken); S.paras.filter(g => g.st === 'para').sort((a, b) => a.pos.distanceTo(w.home) - b.pos.distanceTo(w.home)).slice(0, SKY).forEach((g, i) => { w.aims[AIM + i] = { x: g.pos.x, y: g.pos.y, z: g.pos.z, guy: g }; }); S.on('fuse', w); }
+function setOff(S, w) { if (!w || w.lit) return; w.lit = S.t; w.aims = []; const taken = new Set(); for (const i of TURNS) w.aims[i] = taken.size < HITS ? mark(S, w.home, { x: SLOTS[i].dx, z: SLOTS[i].dz }, w.c && w.c.t, taken) : null; S.paras.filter(g => g.st === 'para').sort((a, b) => a.pos.distanceTo(w.home) - b.pos.distanceTo(w.home)).slice(0, SKY).forEach((g, i) => { w.aims[AIM + i] = { x: g.pos.x, y: g.pos.y, z: g.pos.z, guy: g }; }); S.on('fuse', w); }
 /* Where the drum stands now. When its room breaks, it falls and rolls like the loose planks */
 function seat(S, w) {
   if (w.p) { w.pos.set(w.p.x, 0, w.p.z); return; } const c = w.c;
@@ -459,7 +492,8 @@ function step(S, dt = 1 / 60) {
         if (c.k.four) { const j = c.planks.findIndex(k => k.post === i); if (j >= 0) loosen(S, c.planks.splice(j, 1)[0], _a.set(p.dx, .6, p.dz), _b.set(p.dz * 2, 0, -p.dx * 2), true); } else { c.v.set(0, 0, 0); shatter(S, c, c.k.weak ? 2.4 : 1.5, true); } } });
     if (c.st === 'stand' && (c.k.four || c.type === 'deck') && age > CFG.HOP) for (const g of [...c.guys]) if (age > CFG.HOP + (g.id % 3) * .18) fling(S, g, V(g.pos.x - c.pos.x, 0, g.pos.z - c.pos.z + .3).add(_a.set(S.rr(-.4, .4), 0, S.rr(-.1, .4))).normalize().multiplyScalar(3.4));
   }
-  if (t > S.creep) { S.creep = t + .2; for (const c of S.cells) if (c.st === 'stand' && c.fire && t - c.lit > (c.k.straw ? .4 : 1.5)) { const far = c.k.straw ? 1.9 : .75; for (const e of S.cells) { if (e === c || e.st !== 'stand' || e.fire || e.lit || !burns(e) || e.k.ice || e.top < c.y0 + .05 || e.y0 > c.top + .4) continue; const x = Math.max(0, Math.abs(e.at.x - c.at.x) - e.hx - c.hx), z = Math.max(0, Math.abs(e.at.z - c.at.z) - e.hz - c.hz); if (x * x + z * z < far * far && (e.t !== c.t || Math.min(e.top, c.top) - Math.max(e.y0, c.y0) > .3)) lightNear(S, e, c.at.x, c.at.z); } if (c.k.straw) for (const p of S.props) if (!p.lit && !p.gone && c.y0 < 1.5 && Math.hypot(Math.max(0, Math.abs(p.x - c.at.x) - c.hx), Math.max(0, Math.abs(p.z - c.at.z) - c.hz)) < 1.7) lightProp(S, p, .1); } }      // fire jumps over to what stands close: far and fast from straw, only a little from wood
+  if (t > S.creep) { S.creep = t + .1; for (const c of S.cells) if (c.st === 'stand' && c.fire && t - c.lit > (c.k.straw ? .45 : .9)) for (const e of S.cells) { if (e.t === c.t || e.st !== 'stand' || e.fire || e.lit || !burns(e) || e.k.ice || e.top < c.y0 + .05 || e.y0 > c.top + .1) continue; const x = Math.max(0, Math.abs(e.at.x - c.at.x) - e.hx - c.hx), z = Math.max(0, Math.abs(e.at.z - c.at.z) - e.hz - c.hz); if (Math.hypot(x, z) < (c.k.straw ? CFG.STRAW : CFG.WALL)) lightNear(S, e, c.at.x, c.at.z); } }      // fire goes on to a house right next door
+  blaze(S);
   for (const c of S.cells) if (c.k.ice && c.st === 'stand' && c.t.cells.some(e => e.fire && e.st === 'stand' && (c.under.includes(e) || e.under.includes(c)))) melt(S, c, dt * .5);      // a fire right above or below melts it too
   for (const b of S.builds) if (b.check) balance(S, b);
   for (const b of S.bridges) if (!b.cut) { const n = b.segs.length;
@@ -471,7 +505,7 @@ function step(S, dt = 1 / 60) {
     if (p.kind === 'tnt') { if (age > .35) { p.gone = true; boom(S, V(p.x, .5, p.z), null); } }
     else if (p.kind === 'gas') { if (age > .3) { p.gone = true; gush(S, V(p.x, .4, p.z)); } }
     else if (p.kind === 'works') { if (age > .4) { p.gone = true; setOff(S, S.works.find(w => w.p === p)); } }
-    else { if (age > .35 && age < 2.6) ignite(S, p.x, p.log ? p.log.pos.y : .6, p.z, p.kind === 'hay' ? 1.9 : 1.5); if (age > 3) p.gone = true; } }
+    else { if (age > .35 && age < 2.6) ignite(S, p.x, p.log ? p.log.pos.y : .6, p.z, p.kind === 'hay' ? 1.9 : 1.1, true); if (age > 3) p.gone = true; } }
 
   for (const c of S.cells) if (c.st === 'stub') crumble(S, c, dt);
   for (let n = dt > .009 ? 2 : 1, i = 0; i < n; i++) { for (const ch of S.chunks) if (!ch.done) swing(S, ch, dt / n); S.chunks = S.chunks.filter(c => !c.done); if (S.free.length) tumble(S, dt / n); }
@@ -479,9 +513,8 @@ function step(S, dt = 1 / 60) {
 
   const beat = t > S.heat; if (beat) S.heat = t + .2;
   for (const k of S.loose) {
-    if (k.fire) { k.char = Math.min(1, k.char + dt * .5); if (k.fire < t) k.fire = 0; else if (beat && k.st === 'rest' && k.pos.y < 1.4) ignite(S, k.pos.x, .5, k.pos.z, .75); }
+    if (k.fire) { k.char = Math.min(1, k.char + dt * .5); if (k.fire < t) k.fire = 0; else if (beat && k.st === 'rest' && k.pos.y < 1.4) ignite(S, k.pos.x, .5, k.pos.z, .6, true); }
     if (k.on && k.on.st !== 'stand') { k.on = null; if (k.st === 'rest') k.st = 'fly'; }      // what it lay on is gone
-    else if (k.on && k.fire && beat && burns(k.on)) lightNear(S, k.on, k.pos.x, k.pos.z);
     if (k.st !== 'fly') continue;
     k.v.y -= CFG.G * dt; k.pos.addScaledVector(k.v, dt); turn(k.q, k.av, dt); if (bounce(S, k)) continue;
     if (k.hit && t - k.hit < .1 && t > (k.look || 0)) { if (k.was && k.was.distanceToSquared(k.pos) < .012) { const e = t - (k.byT || -9) < .1 ? k.by : null, x = e ? k.pos.x - e.at.x : 0, z = e ? k.pos.z - e.at.z : 0; if ((!e && S.land.sd(k.pos.x, k.pos.z) < -.15) || (e && (k.stuck || 0) > 5) || (e && (Math.abs(x) < e.hx + .15 && Math.abs(z) < e.hz + .15))) { k.st = 'rest'; k.on = e; continue; } k.stuck = (k.stuck || 0) + 1; const ox = e ? x : k.pos.x, oz = e ? z : k.pos.z, l = Math.hypot(ox, oz) || 1; k.v.x += ox / l * 1.6; k.v.z += oz / l * 1.6; } (k.was ||= V()).copy(k.pos); k.look = t + .5; }      // leaning on something and hardly moving: let it lie, unless its middle hangs in the air. Then it slides off
@@ -530,8 +563,8 @@ function turn(q, w, dt) { const a = w.length() * dt; if (a > 1e-5) q.premultiply
 /* Can anything still happen without another shot? */
 function busy(S) {
   return !!(S.throws.length || S.late.length || S.chunks.length || S.free.some(c => c.pos.y > -4) || S.rockets.length || S.works.some(w => w.lit && w.n < SHOTS && w.pos.y > -4) || S.patches.length) || S.cells.some(c => (c.st === 'stand' && c.lit) || c.st === 'stub') || S.props.some(p => p.lit && !p.gone) ||
-    S.bridges.some(b => !b.cut && b.segs.some(k => k.lit)) || S.loose.some(k => k.fire && k.st !== 'lost' && k.pos.y > -4) || S.guys.some(g => g.st === 'fly' && g.pos.y > -4);
+    S.bridges.some(b => !b.cut && b.segs.some(k => k.lit)) || S.grass.some(g => g.lit && !g.gone) || S.loose.some(k => k.fire && k.st !== 'lost' && k.pos.y > -4) || S.guys.some(g => g.st === 'fly' && g.pos.y > -4);
 }
-root.Burn = { CFG, tile, SLOTS, SHOTS, KIND, make, step, busy, throwAt, ignite, boom, lightAll, later, balance, burns };
+root.Burn = { CFG, kindle, tile, SLOTS, SHOTS, KIND, make, step, busy, throwAt, ignite, boom, lightAll, later, balance, burns };
 if (typeof module !== 'undefined' && module.exports) module.exports = root.Burn;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
