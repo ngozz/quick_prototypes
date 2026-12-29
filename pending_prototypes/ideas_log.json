@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-28",
+  "updated_at": "2026-12-29",
   "rules": {
     "count_per_run": 2,
     "concept": "Draw from past/present well-known games/themes AND/OR popular modern casual mobile games, with a genuinely unique turn-to-turn gameplay twist or 2-game mashup. Never ship a thin reskin or quota wrapper.",
@@ -53,6 +53,24 @@
       "twist": "Slide colored blocks inside a tight grid where only the active front color in the top gate queue can exit",
       "revive_hook": "BFS-tuned tight move budget triggers '1 block left!' fail state with +4 extra moves for 50 play coins",
       "added_at": "2026-12-28",
+      "status": "pending"
+    },
+    {
+      "slug": "screw_merge",
+      "title": "Screw Merge",
+      "base_games": "Screw Jam × Merge-2 / 2048",
+      "twist": "Unscrew numbered bolts from overlapping plates so they drop straight into 4 gravity rails and auto-merge matching pairs in chains",
+      "revive_hook": "Rail overflow highlights waiting merge pairs & remaining bolts, offering Sweep Rails & Continue for 50 play coins",
+      "added_at": "2026-12-29",
+      "status": "pending"
+    },
+    {
+      "slug": "arrow_blast",
+      "title": "Arrow Blast",
+      "base_games": "Arrow Escape × Pixel Flow",
+      "twist": "Fire directional arrows that pierce matching-color core targets while wrong colors or other arrows block the shot and cost a heart",
+      "revive_hook": "Zero-heart near-miss ('1 target left!') offers +2 Hearts & Clear Blocker for 50 play coins",
+      "added_at": "2026-12-29",
       "status": "pending"
     }
   ],

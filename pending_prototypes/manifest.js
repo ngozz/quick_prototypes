@@ -31,5 +31,27 @@ window.PENDING_PROTOTYPES = [
     addedAt: "2026-12-28",
     status: "pending",
     path: "./gate_queue/"
+  },
+  {
+    slug: "screw_merge",
+    title: "Screw Merge",
+    baseGames: "Screw Jam × Merge-2 / 2048",
+    twist: "Unscrew numbered bolts from overlapping plates so they drop straight into 4 gravity rails and auto-merge matching pairs in chains.",
+    reviveHook: "Near-miss Rail Overflow highlights waiting merges and remaining bolts, offering Sweep Rails & Continue for 50 coins.",
+    levels: 5,
+    addedAt: "2026-12-29",
+    status: "pending",
+    path: "./screw_merge/"
+  },
+  {
+    slug: "arrow_blast",
+    title: "Arrow Blast",
+    baseGames: "Arrow Escape × Pixel Flow",
+    twist: "Fire directional arrows that pierce matching-color core targets while wrong colors or other arrows block the shot and cost a heart.",
+    reviveHook: "Zero-heart near-miss ('1 target left!') offers +2 Hearts & Clear Blocker for 50 coins.",
+    levels: 5,
+    addedAt: "2026-12-29",
+    status: "pending",
+    path: "./arrow_blast/"
   }
 ];
