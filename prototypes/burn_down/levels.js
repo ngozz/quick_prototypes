@@ -10,7 +10,7 @@
    .go(x, y)                        carry on somewhere else, x from the middle of the build
    .hang(x, len, hx, men)           a cage on a rope under the last part that is not a cage
    .tank(x)                         a water tank. When it breaks it puts out every fire around it
-   men: who is in there, one letter each: s spear (stands still), b bow (walks), g gold (his shield takes the first hit), f firefighter (puts out fires near him, one at a time, but not in his own house)
+   men: who is in there, one letter each: s spear (stands still), b bow (walks), g gold (his shield takes the first hit, but not a house falling on him), f firefighter (puts out fires near him, one at a time, but not in his own house)
    load: 'b' TNT, 'g' gas can, 'f' fireworks.  id: a name for bridges.  trim: roof edge colour.  h: height
 
    isle      the shape of the map, see land.js: a number (round), { box: [hx, hz] }, { sides, r }, { poly }, with a hole, or a list
@@ -64,7 +64,7 @@ const LEVELS = [
   { name: 'Golden guard', m: 10, par: 6, isle: 7.2, tip: 'A gold shield takes the first hit',
     builds: [
       at(0, -4.4).base(1.5, 1.2, 1.2).legs('straw', [[0, .2]], 1.7).up(1.7).deck(1.9, 1.3).brick(1.7, 1.1, { men: 'sgs' }).roof(2.1, 1.5, 'plum', { h: 1.4 }),
-      stilts(-4, -.9, 'teal', 1, 'sg'), hut(4.1, -1, 'red', 'ss'), bunker(0, .9, 's'), barn(-2.4, 4.2, 'sb')],
+      stilts(-4, -.9, 'teal', 1, 'sg'), hut(4.1, -1, 'red', 'ss'), bunker(0, .9, 'gs'), barn(-2.4, 4.2, 'sb')],
     props: [['tnt', 2, .6], ['hay', 3.6, 3], ['tree', -4.6, -4.4], ['tree', 4.7, -4.4], ['tree', -5, 3]], guys: [[1.6, 4.4, 'g'], [-1.4, 6, 'b', 2, 6]] },
   { name: 'Thin ice', m: 10, par: 5, isle: { sides: 8, r: 7.4, round: .5 }, tip: 'Two hits melt ice',
     builds: [
@@ -86,9 +86,9 @@ const LEVELS = [
     builds: [
       at(0, -4.6).base(1.6, 1.2, .9).room(1.4, 1.05, { men: 'ss', trim: 'red' }).deck(1.7, 1.2).tank(-1).tank(1).up(1.15).brick(1.5, 1.05, { men: 'sss' }).roof(1.9, 1.4, 'red', { h: 1.4 }),
       at(-4.5, -2.2).room(.95, .9, { men: 's', trim: 'plum' }).room(.9, .85, { men: 's', trim: 'plum' }).deck(1, .95).tank(0), stilts(4.6, -2, 'teal', -1, 'gs'), at(-2, 1).legs('straw', [[0, 0]], 1.1).up(1.1).deck(1, .95, { men: '' }).tank(0), bunker(2, 1, 'ss'), cabin(-3.6, 4.4, 'plum', 'ss'), barn(3.2, 4.6, 'sb')],
-    props: [['tnt', 1.7, -1.6], ['hay', 0, 3], ['tree', 6, -5.4], ['tree', -6, -5.4]], guys: [[-5.4, 1.6, 'g'], [-1.2, 6, 'b', 1.4, 6]] },
+    props: [['tnt', 1.9, -1.9], ['hay', 0, 3], ['tree', 6, -5.4], ['tree', -6, -5.4]], guys: [[-5.4, 1.6, 'g'], [-1.2, 6, 'b', 1.4, 6]] },
   /* From here on: big maps with many separate places. 10 to 20 rocks, and a good player needs most of them */
-  { name: 'Steel', m: 15, par: 11, isle: { box: [6.7, 9.8], round: .5 }, tip: 'Steel never breaks. Look below it',
+  { name: 'Steel', m: 14, par: 11, isle: { box: [6.7, 9.8], round: .5 }, tip: 'Steel never breaks. Look below it',
     builds: [
       at(0, -7.6).base(1.9, 1.3, 1).legs('iron', [[-1.2, .4], [-1.2, -.6]], 1.8).legs('straw', [[1.2, .5]], 1.8).legs('straw', [[1.2, -.6]], 1.8).up(1.8).plate(2, 1.3).vault(1.8, 1.15, { men: 'sgs' }).roof(2.1, 1.5, 'plum', { h: 1.3 }),
       at(-4.7, -6).brick(.95, .9, {}).vault(.95, .9, { men: 'ss' }).plate(1.1, 1), at(4.7, -6).base(.9, .9, .6).legs('ice', [[0, .2]], 1.4).up(1.4).plate(1.1, 1).vault(1, .9, { men: 'ss' }).roof(1.3, 1.2, 'teal', { h: 1.1 }),
@@ -110,7 +110,7 @@ const LEVELS = [
       at(0, -.4).legs('pole', FOUR(.9, .7), 1.4).up(1.4).deck(1.4, 1.1, { rail: true, men: 'fb' }), cabin(-5.7, 2.6, 'plum', 'ss'), safe(5.7, 2.6, 's'), barn(-2.2, 5.6, 's'), hut(2, 6.2, 'plum', 'ss'), bunker(-1.6, 9.8, 'b')],
     paras: [{ r: 4.4, y: 6.6, a: 1, v: .36, flat: .8 }, { r: 4.4, y: 7.4, a: 4.1, v: .36, flat: .8 }],
     props: [['tnt', 3.7, -2.6], ['gas', -3.2, .4], ['hay', 0, 3], ['tree', -6.7, -.2], ['tree', 6.7, .1], ['tree', 2.8, 11]], guys: [[-2.4, 11.4, 'b', .8, 11.4], [1.4, 9.4, 's']] },
-  { name: 'The ring', m: 18, par: 13, isle: { poly: OVAL(7.7, 11.8), round: 0, hole: { poly: OVAL(2.5, 5), round: 0 } }, tip: 'Mind the hole',
+  { name: 'The ring', m: 17, par: 13, isle: { poly: OVAL(7.7, 11.8), round: 0, hole: { poly: OVAL(2.5, 5), round: 0 } }, tip: 'Mind the hole',
     builds: [
       at(0, -9).base(1.4, 1.1, 1).legs('ice', [[0, .2]], 1.6).up(1.6).deck(1.8, 1.2).brick(1.6, 1.05, { men: 'ssg' }).roof(2, 1.4, 'plum', { h: 1.4 }),
       tower(-4.3, -7, 'red', 's', 'ss'), tower(4.3, -7, 'red', 'f', 'ss'), bunker(-5.7, -2.6, 'ss'), barn(5.7, -2.6, 'sb'), safe(-5.6, 1.6, 'gs'), safe(5.6, 1.6, 'ss'),
@@ -125,7 +125,7 @@ const LEVELS = [
       hut(-6.4, 1, 'red', 'ss', 'ice'), bunker(6.4, .4, 'b'), barn(-3, 5, 'sb', { id: 'e' }), cabin(3, 5, 'teal', 'ss', { id: 'f' }), safe(-6.3, 8.2, 's'), hut(6.3, 8.4, 'plum', 'ss')],
     bridges: [['a', 'b'], ['c', 'd'], ['e', 'f']], paras: [{ r: 3.8, y: 5.6, a: .6, v: .34 }, { r: 3.8, y: 6.4, a: 3.7, v: .34 }],
     props: [['tnt', 4.6, -6.4], ['gas', -4.6, 1.9], ['hay', -5, 4.6], ['tnt', 4.7, 1.7], ['tree', -6.9, -11.2], ['tree', 6.9, -11.2], ['tree', 2.2, 11.2]], guys: [[2.6, .8, 'f'], [-6, 11, 'b', -2.4, 11], [4, 9.2, 'g']] },
-  { name: 'The fortress', m: 20, par: 14, isle: { box: [7.8, 12.6], round: 1.6 }, tip: 'Everything you have learned',
+  { name: 'The fortress', m: 18, par: 13, isle: { box: [7.8, 12.6], round: 1.6 }, tip: 'Everything you have learned',
     builds: [
       at(0, -9.8).base(2.6, 1.7, 1.8).legs('straw', [[-1.7, 1]], 2).legs('ice', [[1.7, 1]], 2).legs('col', [[-1.7, -1], [1.7, -1]], 2).up(2).deck(2.6, 1.7).brick(2.4, 1.5, { men: 'sgsgs' }).deck(2.3, 1.45).legs('straw', [[0, .2]], 1.6).up(1.6).deck(1.6, 1.2).brick(1.45, 1.1, { men: 'sss' }).roof(1.85, 1.5, 'plum', { h: 1.6 }),
       at(-5.9, -8.4).base(1, 1, 1.2).vault(1, .95, { men: 'ss' }).brick(.95, .9, { men: 's' }).roof(1.25, 1.2, 'red'), at(5.9, -8.4).base(1, 1, 1.2).room(1, .95, { men: 'f', trim: 'red' }).brick(.95, .9, { men: 'ss' }).roof(1.25, 1.2, 'red'),

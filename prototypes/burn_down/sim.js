@@ -25,9 +25,9 @@ const CFG = {
   BOOM: 2.7,         // reach of TNT
   GAS: 4.2,          // how wide the fire of a gas can spreads, FLARE: how high it shoots up
   FLARE: 9,
-  HOSE: 4.2,         // how far a firefighter can spray, QUENCH: seconds to put one fire out, REFILL: seconds before he can start on the next one
-  QUENCH: 1.3,
-  REFILL: 3,
+  HOSE: 4.2,         // how far a firefighter can spray, QUENCH: seconds to put one fire out, DAMP: how fast a fire still burns while he sprays it
+  QUENCH: 2.5,
+  DAMP: .4,
   MELT: .55,         // how much of an ice pillar one hit melts. 1 is all of it
   WET: 3.4,          // reach of the water from a tank, and WETFOR: seconds until what got wet can burn again
   WETFOR: 4,
@@ -144,7 +144,7 @@ const burns = c => c.k.burn > 0;
 /* Ice melts a little with every flame that reaches it, and gives way when it is all gone */
 function melt(S, c, k) { if (c.st !== 'stand') return; c.melt = (c.melt || 0) + k; S.on('drip', c, k); if (c.melt >= 1) { c.v.set(0, 0, 0); S.on('melted', c); shatter(S, c, 1.8, false); } }
 /* The fire on part c is out, and it stays wet for a while */
-function quench(S, c) { c.wet = S.t + CFG.WETFOR; if (!c.fire) return; c.fire = false; c.lit = 0; for (const q of c.posts) if (!q.gone) { q.lit = 0; q.up = false; } S.on('steam', c.pos); }
+function quench(S, c) { c.wet = S.t + CFG.WETFOR; c.rocks = 0; if (!c.fire) return; c.fire = false; c.lit = 0; for (const q of c.posts) if (!q.gone) { q.lit = 0; q.up = false; } S.on('steam', c.pos); }
 /* A broken tank: puts out every fire around it, and nothing there burns again for a while */
 function douse(S, p) {
   const r = CFG.WET; for (const c of S.cells) { if (c.st === 'gone' || !burns(c)) continue; _a.set(Math.max(0, Math.abs(c.pos.x - p.x) - c.hx), Math.max(0, Math.abs(c.pos.y - p.y) - c.hy - 1), Math.max(0, Math.abs(c.pos.z - p.z) - c.hz)); if (_a.length() <= r) quench(S, c); }
@@ -161,31 +161,45 @@ function ignite(S, x, y, z, r) {
   for (const b of S.bridges) if (!b.cut) for (const k of b.segs) if (!k.lit && Math.hypot(k.pos.x - x, k.pos.y - y, k.pos.z - z) < r) k.lit = S.t;
 }
 /* A burning rock lights the side it hit, so that side gives way first. dir: which side, as seen by the player */
-function lightSide(S, c, dir) { c.push = dir; if (c.k.ice) return melt(S, c, CFG.MELT); if (!c.k.four) return light(S, c, 0); const o = [0, 1, 2, 3].sort((a, b) => c.posts[b].dx * dir.x + c.posts[b].dz * dir.z - c.posts[a].dx * dir.x - c.posts[a].dz * dir.z); light(S, c, o[0]); light(S, c, o[1], .08); }
+function lightSide(S, c, dir) { c.push = dir; c.rocks = (c.rocks || 0) + 1; if (c.k.ice) return melt(S, c, CFG.MELT); if (!c.k.four) return light(S, c, 0); const o = [0, 1, 2, 3].sort((a, b) => c.posts[b].dx * dir.x + c.posts[b].dz * dir.z - c.posts[a].dx * dir.x - c.posts[a].dz * dir.z); light(S, c, o[0]); light(S, c, o[1], .08); }
 function throwAt(S, a) { if (S.matches < 1) return false; S.matches--; S.used++; S.throws.push({ ...a, t: CFG.FLY }); return true; }      // a: { cell, dir } or { prop } or nothing, and x, y, z
 function land(S, a) {
   S.on('land', a);
   if (a.prop && !a.prop.gone) return lightProp(S, a.prop);
+  if (a.bridge && !a.bridge.cut) { for (let i = -1; i < 2; i++) { const k = a.bridge.segs[a.seg + i]; if (k) k.lit ||= S.t; } return; }      // the fire runs both ways from here
   if (a.guy && (a.guy.st === 'para' || a.guy.st === 'ground' || a.guy.st === 'in')) { const g = a.guy, c = g.cell; hurt(S, g, _a.set(-(a.dir ? a.dir.x : 0) * 2, 0, -3), true); if (g.st === 'para' || (g.st === 'fly' && g.kind === 'p')) return; if (c && c.st === 'stand' && burns(c)) lightSide(S, c, { x: 0, z: 1 }); if (!c) ignite(S, a.x, a.y, a.z, 1.1); return; }
   if (a.cell && a.cell.st === 'stand') { if (a.cell.type === 'tank') { a.cell.v.set(0, 0, 0); return shatter(S, a.cell, 2.6, false); } if (!burns(a.cell)) return S.on('fizz', a); return lightSide(S, a.cell, a.dir); }
   ignite(S, a.x, a.y, a.z, 1.25); if (a.y < 1) S.patches.push({ x: a.x, z: a.z, r: 1.25, end: S.t + 1.6 });
 }
 
 /* ---------- people ---------- */
-function fling(S, g, v) { if (g.st === 'fly' || g.st === 'out') return; const para = g.st === 'para'; g.st = 'fly'; if (g.cell) { g.cell.guys.splice(g.cell.guys.indexOf(g), 1); g.skip = g.cell; g.cell = null; } g.v.copy(v); g.v.y = para ? 1.5 : Math.max(g.v.y, 0) + S.rr(5, 7.5); g.spin = S.rr(-9, 9); g.t0 = S.t; g.aim = null; if (g.hp > 1) { g.hp = 1; g.tough = true; S.on('shield', g); return; } g.tough = false; S.left--; S.on('fling', g); }
+/* sure: nothing saves him. Otherwise a shield lets him land on his feet, that is how he gets out of a burning house */
+function fling(S, g, v, sure) { if (g.st === 'fly' || g.st === 'out') return; const para = g.st === 'para'; g.st = 'fly'; if (g.cell) { g.cell.guys.splice(g.cell.guys.indexOf(g), 1); g.skip = g.cell; g.cell = null; } g.v.copy(v); g.v.y = para ? 1.5 : Math.max(g.v.y, 0) + S.rr(5, 7.5); g.spin = S.rr(-9, 9); g.t0 = S.t; g.aim = null; if (g.hp > 1) { g.hp = 1; S.on('shield', g); if (!sure) { g.tough = true; return; } } g.tough = false; S.left--; S.on('fling', g); }
 /* Something hits a soldier. The first hit only costs a shield. sure: a rock right on him counts even just after that */
 function hurt(S, g, v, sure) { if (g.st === 'fly' || g.st === 'out' || (!sure && S.t < g.safe)) return; if (g.hp > 1) { g.hp = 1; g.safe = S.t + 1.2; S.on('shield', g); return; } fling(S, g, v); }
+/* Whatever big thing comes down on a soldier takes him out, shield or not: falling parts, and broken pieces the size of a door. Small planks do nothing.
+   Soldiers on the ground and on open floors, those in a house have a roof over their heads */
+const MAN = SO.make(.26, .5, .26), NOQ = new T.Quaternion();
+function squash(S) {
+  const parts = [...S.free]; for (const ch of S.chunks) if (!ch.done) for (const e of ch.cells) if (e.st === 'chunk' && e.type !== 'rope') parts.push(e); const slabs = S.loose.filter(k => k.st === 'fly' && k.v.y < -1.5 && k.h.x * k.h.y * k.h.z > .018); if (!parts.length && !slabs.length) return;
+  for (const g of S.guys) { const open = g.st === 'ground' || (g.st === 'in' && g.cell.type === 'deck' && g.cell.st === 'stand'); if (!open) continue; let by = null; SO.put(MAN, _p.set(g.pos.x, g.pos.y + .62, g.pos.z), NOQ);
+    for (const e of parts) if (e !== g.cell && SO.near(e.s, MAN, 0)) { const m = SO.meet(e.s, MAN); if (m && m.gap < -.02) { by = e.pos; break; } }
+    if (!by) for (const k of slabs) { if (Math.abs(k.pos.y - g.pos.y - .8) > 1.6 || Math.hypot(k.pos.x - g.pos.x, k.pos.z - g.pos.z) > 2) continue; _b.set(g.pos.x, g.pos.y + .8, g.pos.z).sub(k.pos).applyQuaternion(_q2.copy(k.q).invert()); if (Math.abs(_b.x) < k.h.x + .2 && Math.abs(_b.y) < k.h.y + .3 && Math.abs(_b.z) < k.h.z + .2) { by = k.pos; break; } }
+    if (by) fling(S, g, V(g.pos.x - by.x, 0, g.pos.z - by.z).normalize().multiplyScalar(2.5), true); }
+}
 /* A paratrooper goes round and round */
-function glide(S, g, dt) { const f = g.fly; f.a += f.v * dt; g.pos.set(f.x + Math.sin(f.a) * f.r, f.y + Math.sin(S.t * .9 + g.id * 2) * .18, f.z + Math.cos(f.a) * f.r * (f.flat ?? 1)); g.face = Math.cos(f.a) * f.v > 0 ? 1 : -1; }
+function glide(S, g, dt) { const f = g.fly; f.a += f.v * dt; g.pos.set(f.x + Math.sin(f.a) * f.r, f.y + Math.sin(S.t * .9 + g.id * 2) * .18, f.z + Math.cos(f.a) * f.r * (f.flat ?? 1)); g.way = Math.atan2(Math.cos(f.a) * f.v, -Math.sin(f.a) * f.v * (f.flat ?? 1)); }
 /* A big burst of fire at p reaches everyone in the air above it */
 function flare(S, p, r, h) { for (const g of S.paras) if (g.st === 'para' && Math.hypot(g.pos.x - p.x, g.pos.z - p.z) < r && g.pos.y < p.y + h) fling(S, g, V(g.pos.x - p.x, 0, g.pos.z - p.z)); }
-/* Walkers and firefighters. A walker turns at the end of his floor. A firefighter picks the nearest fire he can reach and sprays until it is out, then he has to refill. He cannot save the house he is in */
+/* Walkers and firefighters. A walker turns at the end of his floor. A firefighter picks the nearest fire he can reach and sprays without a break until it is out. The fire burns slower meanwhile. Straw is gone before he is done, and he cannot save the house he is in */
 function duty(S, g, dt) {
   const c = g.cell; if (g.kind === 'b' && !(c && c.fire)) { g.walk += dt * .8; if (c) { const w = Math.max(.1, c.hx - .38), u = (g.x0 / w + 1 + g.walk / w) % 4, q = u < 2 ? u - 1 : 3 - u; g.lp.x = q * w; g.face = u < 2 ? 1 : -1; if (c.st === 'stand') g.pos.copy(g.lp).applyQuaternion(c.q).add(c.pos); } else if (g.to) { const l = Math.hypot(g.to[0] - g.x0, g.to[1] - g.z0) || 1, u = (g.walk / l) % 2, q = u < 1 ? u : 2 - u; g.pos.set(g.x0 + (g.to[0] - g.x0) * q, 0, g.z0 + (g.to[1] - g.z0) * q); g.face = (u < 1 ? 1 : -1) * Math.sign(g.to[0] - g.x0 || 1); } }
   if (g.kind !== 'f') return; const near = e => Math.hypot(Math.max(0, Math.abs(e.pos.x - g.pos.x) - e.hx), Math.max(0, Math.abs(e.pos.y - g.pos.y - .5) - e.hy), Math.max(0, Math.abs(e.pos.z - g.pos.z) - e.hz));
-  if (S.t < (g.dry || 0) || (c && c.t.cells.some(e => e.fire && e.st === 'stand'))) { g.aim = null; return; }      // refilling, or his own house is on fire: that is too close to spray
+  const own = c && c.t.cells.find(e => e.fire && e.st === 'stand'); if (own) { g.aim = own; g.work = 0; return; }      // his own house: he tries, but he is too close to the fire
   if (g.aim && !(g.aim.st === 'stand' && g.aim.fire)) g.aim = null; if (!g.aim) { let bd = CFG.HOSE; for (const e of S.cells) if (e.st === 'stand' && e.fire && e.lit < S.t - .35) { const d = near(e); if (d < bd) { bd = d; g.aim = e; } } g.work = 0; if (!g.aim) return; }
-  g.work += dt; g.face = g.aim.pos.x > g.pos.x ? 1 : -1; if (g.work > CFG.QUENCH) { quench(S, g.aim); g.aim = null; g.dry = S.t + CFG.REFILL; for (const q of S.props) if (q.lit && !q.gone && q.kind === 'hay' && Math.hypot(q.x - g.pos.x, q.z - g.pos.z) < CFG.HOSE) q.lit = 0; }
+  g.work += dt; g.face = g.aim.pos.x > g.pos.x ? 1 : -1; const slow = dt * (1 - CFG.DAMP); g.aim.lit += slow; for (const q of g.aim.posts) if (q.lit && !q.gone) q.lit += slow;
+  if (g.work > CFG.QUENCH * Math.min(2, g.aim.rocks || 1)) {      // a second rock on the same fire is too much for him
+    quench(S, g.aim); g.aim = null; for (const q of S.props) if (q.lit && !q.gone && q.kind === 'hay' && Math.hypot(q.x - g.pos.x, q.z - g.pos.z) < CFG.HOSE) q.lit = 0; }
 }
 
 /* ---------- breaking ---------- */
@@ -195,7 +209,7 @@ function unhook(S, c) { for (const b of S.bridges) if (!b.cut && !b.low && (b.A 
 function shatter(S, c, power, fire) {
   if (c.st === 'gone') return; c.st = 'gone'; c.t.check = true; const v = V(), av = V();
   for (const k of c.planks) { if (k.col === 'water') { k.st = 'lost'; k.c = null; continue; } v.copy(k.pos).sub(c.pos); v.multiplyScalar(power * S.rr(.5, 1.5) / Math.max(1, c.hx)).addScaledVector(c.v, .45); v.y = Math.abs(v.y) * .8 + S.rr(0, power * .9); loosen(S, k, v, av.set(S.rr(-6, 6), S.rr(-6, 6), S.rr(-6, 6)), fire); }
-  c.planks = []; for (const g of [...c.guys]) fling(S, g, v.copy(c.v).multiplyScalar(.35).add(_a.set(S.rr(-2, 2), 0, S.rr(-2, 2))));
+  c.planks = []; for (const g of [...c.guys]) fling(S, g, v.copy(c.v).multiplyScalar(.35).add(_a.set(S.rr(-2, 2), 0, S.rr(-2, 2))), true);      // a shield does not help when the whole house breaks
   if (c.load) { const l = c.load; c.load = ''; if (l === 'b') later(S, .06, () => boom(S, c.pos.clone(), null)); else if (l === 'g') later(S, .06, () => gush(S, c.pos.clone())); else setOff(S, S.works.find(w => w.c === c)); }
   if (c.type === 'tank') { S.on('splash', c.pos.clone(), c); if (c.pos.y > -.5) douse(S, c.pos.clone()); } unhook(S, c);
 }
@@ -335,7 +349,7 @@ function tumble(S, dt) {
     const f = l.fr; if (!f) continue; j = f.j; f.j = Math.max(-.5 * l.j, Math.min(.5 * l.j, j + (along(a, f.t, f.tA) - (b ? along(b, f.t, f.tB) : f.own)) * f.K)); j -= f.j; if (j) { kick(a, f.t, f.fA, j); if (b) kick(b, f.t, f.fB, -j); } }
   for (const c of F) { if (c.st !== 'free') continue; c.pos.addScaledVector(c.v, dt); turn(c.q, c.av, dt); SO.put(c.s, c.pos, c.q); let hit = false;
     if (c.type === 'tank' && c.pos.y < -.9) { place(c); shatter(S, c, 2, false); continue; }      // over the rim: the water comes out on the way down
-    if (c.pos.y < DEEP) { place(c); for (const g of [...c.guys]) { fling(S, g, V(0, 0, 0)); g.st = 'out'; } c.load = ''; for (const k of c.planks) k.st = 'lost'; c.planks = []; c.st = 'gone'; continue; }
+    if (c.pos.y < DEEP) { place(c); for (const g of [...c.guys]) { fling(S, g, V(0, 0, 0), true); g.st = 'out'; } c.load = ''; for (const k of c.planks) k.st = 'lost'; c.planks = []; c.st = 'gone'; continue; }
     if (c.s.lo[1] < 1.4 && c.pos.y > -4) { for (const u of c.s.v) if (u[1] > -1 && S.land.sd(u[0], u[2]) < 0 && (u[1] < .02 || (c.v.y < -2 && u[1] < heap(S, u[0], u[2])))) { hit = true; break; } if (!hit) hit = digs(S, c.s, .02); }
     if (hit) { place(c); if (c.bomb) bombed(S, c, null); else crash(S, c); continue; }
     c.calm = c.held && c.v.lengthSq() < 1 ? c.calm + dt : 0; if (c.calm > .4 || (c.old = (c.old || 0) + dt) > 6) { place(c); S.on('crash', c.pos, 3, c.fire, c.hx); shatter(S, c, 1.4, c.fire); } }      // nothing stays lying on a roof: it breaks and the planks do
@@ -461,7 +475,7 @@ function step(S, dt = 1 / 60) {
 
   for (const c of S.cells) if (c.st === 'stub') crumble(S, c, dt);
   for (let n = dt > .009 ? 2 : 1, i = 0; i < n; i++) { for (const ch of S.chunks) if (!ch.done) swing(S, ch, dt / n); S.chunks = S.chunks.filter(c => !c.done); if (S.free.length) tumble(S, dt / n); }
-  for (const ch of S.chunks) for (const e of ch.cells) if (e.st === 'chunk') place(e); for (const c of S.free) place(c); shove(S);
+  for (const ch of S.chunks) for (const e of ch.cells) if (e.st === 'chunk') place(e); for (const c of S.free) place(c); shove(S); squash(S);
 
   const beat = t > S.heat; if (beat) S.heat = t + .2;
   for (const k of S.loose) {

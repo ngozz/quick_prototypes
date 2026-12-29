@@ -242,23 +242,32 @@ function see(px, py) {
     const s = ((hitP.x - c.pos.x) * _r.x + (hitP.z - c.pos.z) * _r.z) / (Math.abs(_r.x) * c.hx + Math.abs(_r.z) * c.hz), dir = Math.abs(s) > (c.k.weak ? .05 : .28) ? { x: _r.x * Math.sign(s), z: _r.z * Math.sign(s) } : { x: 0, z: 1 }; best = { cell: c, dir, x: hitP.x, y: hitP.y, z: hitP.z }; }
   for (const g of S.guys) { const air = g.st === 'para', inside = g.st === 'in' && g.cell.st === 'stand'; if (!air && !inside && g.st !== 'ground') continue; for (const [h, r] of air ? [[.6, .7], [1.9, 1]] : [[.45, .42], [.95, .38]]) { _v.copy(g.pos).y += h; const t = _v.clone().sub(o).dot(d); if ((t < bd || (inside && best && best.cell === g.cell)) && ray.ray.distanceToPoint(_v) < r) { bd = Math.min(bd, t); best = shotAt(g); } } }      // soldiers can be hit directly, also through a window
   for (const p of S.props) if (!p.gone) { const h = p.kind === 'tree' ? 1.2 : .45; _v.set(p.x, h, p.z); const t = _v.clone().sub(o).dot(d); if (t < bd && ray.ray.distanceToPoint(_v) < (p.kind === 'tree' ? .7 : .6)) { bd = t; best = { prop: p, x: p.x, y: h, z: p.z }; } }
-  if (!best && d.y < 0) { const t = -o.y / d.y, x = o.x + d.x * t, z = o.z + d.z * t; if (S.land.sd(x, z) < 0) best = { x, y: .1, z }; } if (!best) return null;
-  const c = best.cell, p = best.prop; best.fit = best.guy ? 0 : p ? p.kind === 'tree' ? 22 : p.lit ? 24 : 0 : !c ? undefined : c.type === 'tank' ? 9 : !c.k.burn ? undefined : (c.k.weak ? 0 : c.type === 'roof' ? 24 : c.type === 'deck' ? 18 : 6) + (c.lit ? 14 : 0); return best;
+  for (const b of S.bridges) if (!b.cut) for (let i = 0; i < b.segs.length; i++) { const k = b.segs[i]; _q.copy(k.q).invert(); loc.origin.copy(o).sub(k.pos).applyQuaternion(_q); loc.direction.copy(d).applyQuaternion(_q); box.max.copy(k.h).addScalar(.06); box.min.copy(box.max).negate(); if (!loc.intersectBox(box, hitP)) continue; const e = hitP.distanceTo(loc.origin); if (e > bd) continue; bd = e; best = { bridge: b, seg: i, x: k.pos.x, y: k.pos.y, z: k.pos.z }; }
+  if (!best && d.y < 0) { const t = -o.y / d.y, x = o.x + d.x * t, z = o.z + d.z * t; if (S.land.sd(x, z) < 0) { best = { x, y: .1, z }; bd = t; } } if (!best) return null; best.far = bd;
+  const c = best.cell, p = best.prop; best.fit = best.guy ? 0 : best.bridge ? (best.bridge.segs[best.seg].lit ? 18 : 4) : p ? p.kind === 'tree' ? 14 : p.lit ? 18 : 0 : !c ? undefined : c.type === 'tank' ? 9 : !c.k.burn ? undefined : (c.k.weak ? 0 : c.type === 'roof' ? 13 : c.type === 'deck' ? 11 : 4) + (c.lit ? 12 : 0); return best;
 }
 const shotAt = g => ({ guy: g, dir: { x: 0, z: 1 }, x: g.pos.x, y: g.pos.y + .5, z: g.pos.z });
-/* A finger is much wider than a soldier. So look all around the tap as well, and take what the player most likely meant: close to the finger and worth a rock.
-   A tap on a concrete or steel room means the soldiers in it. Nothing useful near: the plain thing under the finger, with no fit */
-const FINGER = 30;
+/* The rock goes where the player taps. The help is small and stays with what is under the finger:
+   on a building it only looks for something better in that same building, or for something small right in front of it. It never picks what is behind.
+   On open ground it takes the small thing next to the finger, if there is one. A tap on a concrete or steel room means the soldiers seen in it */
+const FINGER = 24, home0 = g => g.guy ? g.guy.cell && g.guy.cell.t : g.cell && g.cell.t;
 function aim(px, py) {
-  const mid = see(px, py); let best = null, bs = 1e9; const offer = (a, r) => { if (a && a.fit !== undefined && a.fit + r < bs) { bs = a.fit + r; best = a; } }; offer(mid, 0);
-  if (mid && mid.cell && mid.fit === undefined) for (const g of mid.cell.guys) { _v.copy(g.pos).y += .7; _v.project(cam); offer({ ...shotAt(g), fit: 0 }, Math.min(FINGER - 6, Math.hypot((_v.x + 1) / 2 * W - px, (1 - _v.y) / 2 * H - py))); }
-  for (let r = 6; r <= FINGER && r < bs; r += 6) for (let i = 0, k = 6 + r / 3; i < k; i++) { const u = (i + .5) / k * Math.PI * 2; offer(see(px + Math.sin(u) * r, py + Math.cos(u) * r), r); }
+  const mid = see(px, py), t = mid && home0(mid); let best = null, bs = 1e9; const offer = (a, r) => { if (a && a.fit !== undefined && a.fit + r < bs) { bs = a.fit + r; best = a; } }; offer(mid, 0);
+  if (mid && mid.cell && mid.fit === undefined) for (const g of mid.cell.guys) { _v.copy(g.pos).y += .75; _v.project(cam); const x = (_v.x + 1) / 2 * W, y = (1 - _v.y) / 2 * H, a = see(x, y); if (a && a.guy && a.guy.cell === mid.cell) offer(a, Math.min(FINGER - 4, Math.hypot(x - px, y - py))); }
+  for (let r = 4; r <= FINGER && r < bs; r += 4) for (let i = 0, k = 6 + r / 3; i < k; i++) { const u = (i + .5) / k * Math.PI * 2, a = see(px + Math.sin(u) * r, py + Math.cos(u) * r); if (!a || a.fit === undefined) continue; if (t && home0(a) !== t && (a.far > mid.far || r > 14)) continue; offer(a, r); }
   return best || mid;
 }
+/* The way of the rock: from the slingshot in a bow to where it goes. It is a real thing and cannot fly through buildings: it goes higher until the way is free. If it never is, it hits what stands there */
+const nest = V(), route = (a, v, o) => { o.copy(a.from).lerp(_s.set(a.x, a.y, a.z), v); o.y += Math.sin(v * Math.PI) * a.arc; return o; };
+function clear(a) {
+  const own = home0(a), q = V(); let wall = null; a.from = nest.clone();
+  for (a.arc of [1.5, 2.6, 4, 5.6, 7.5]) { let hit = null; for (let i = 6; i < 40 && !hit; i++) { route(a, i / 40, q); for (const c of S.cells) if (c.st === 'stand' && c.t !== own && Math.abs(q.x - c.pos.x) < c.hx + .22 && Math.abs(q.y - c.pos.y) < c.hy + .22 && Math.abs(q.z - c.pos.z) < c.hz + .22 && Math.hypot(q.x - a.x, q.y - a.y, q.z - a.z) > .5) { hit = c; break; } } if (!hit) { a.from = null; return a; } wall ||= [hit, q.clone()]; }
+  const [c, w] = wall; return { cell: c, dir: { x: 0, z: 1 }, x: w.x, y: w.y, z: w.z, fit: 0, arc: 1.5 };
+}
 function tap(px, py) {
-  if (state !== 'play' || !S.left) return; if (S.matches < 1) return; const a = aim(px, py); if (!a) return;
-  if (a.fit === undefined) { sfx.ash(); if (a.cell) tell(a.cell.k.metal ? 'Steel does not burn' : 'Concrete does not burn', 1.4); return; }      // a rock would do nothing here, so it stays in the slingshot
-  a.rock = true; B.throwAt(S, a); sfx.throw(); hud(); if (tipT > .05) tipT = .01; const left = S.matches; if (left < 2) B.later(S, B.CFG.FLY, () => { if (state === 'play' && S.matches === left) tell(left ? 'Last shot!' : 'No shots left. Hope for the best!', left ? 1.6 : 2.5); });      // not before the rock has flown past
+  if (state !== 'play' || !S.left) return; if (S.matches < 1) return; let a = aim(px, py); if (!a) return;
+  if (a.fit === undefined && a.cell) { sfx.ash(); tell(a.cell.k.metal ? 'Steel does not burn' : 'Concrete does not burn', 1.4); return; }      // a rock would do nothing here, so it stays in the slingshot
+  a = clear(a); a.rock = true; B.throwAt(S, a); sfx.throw(); hud(); if (tipT > .05) tipT = .01; const left = S.matches; if (left < 2) B.later(S, B.CFG.FLY, () => { if (state === 'play' && S.matches === left) tell(left ? 'Last shot!' : 'No shots left. Hope for the best!', left ? 1.6 : 2.5); });      // not before the rock has flown past
 }
 const C = $('c');
 C.addEventListener('pointerdown', e => { snd.wake(); const b = C.getBoundingClientRect(); tap(e.clientX - b.left, e.clientY - b.top); });
@@ -288,9 +297,10 @@ function drawMen(dt) {
   const count = {}, dir = V(); let air = 0; for (const k in men) count[k] = 0;
   for (const g of S.guys) { if (g.st === 'out') continue; const c = g.cell, cheer = state === 'lost', scared = !cheer && !g.aim && c && (c.t.hot || c.st !== 'stand'); _v.copy(g.pos); let sq = 1;
     if (g.st === 'fly') { _q.setFromAxisAngle(_s.set(1, .3, .4).normalize(), (S.t - g.t0) * g.spin); _v.y += .3; }
-    else { const walks = g.kind === 'b' && !scared && !cheer && (c || g.to), base = scared ? clock * 14 + g.ph : walks ? clock * 9 + g.ph : clock * 2.2 + g.ph; let a = scared ? Math.sin(clock * 6 + g.ph) * 1.6 : walks ? g.face * 1.05 : g.a * .5 + Math.sin(clock * .7 + g.ph) * .3; if (g.st === 'para') a = g.face * .7; if (g.aim) { dir.copy(g.aim.pos).sub(g.pos); a = Math.atan2(dir.x, dir.z); }
-      _q.setFromAxisAngle(UP, a).premultiply(_q2.setFromAxisAngle(_s.set(1, 0, 0), -.24)); if (g.st === 'para') _q.premultiply(_q2.setFromAxisAngle(_s.set(0, 0, 1), Math.sin(S.t * 1.3 + g.id) * .1 - g.face * .1)); if (c && c.st !== 'stand') _q.premultiply(c.q); if (scared) _v.y += Math.abs(Math.sin(base)) * .16; else if (walks) _v.y += Math.abs(Math.sin(base)) * .06; else sq = 1 + Math.sin(base) * .03; if (cheer && g.st !== 'para') _v.y += Math.abs(Math.sin(clock * 7 + g.ph)) * .3;
-      if (g.aim) hose(g, dir, a, dt); }
+    else { const walks = g.kind === 'b' && !scared && !cheer && (c || g.to), base = scared ? clock * 14 + g.ph : walks ? clock * 9 + g.ph : clock * 2.2 + g.ph; let a = scared ? Math.sin(clock * 6 + g.ph) * 1.6 : walks ? g.face * 1.05 : g.a * .5 + Math.sin(clock * .7 + g.ph) * .3; if (g.st === 'para') a = g.way; if (g.aim) { dir.copy(g.aim.pos).sub(g.pos); if (g.aim === c || dir.z * dir.z + dir.x * dir.x < .5) dir.z = Math.max(dir.z, 0) + 1; a = Math.atan2(dir.x, dir.z) + Math.sin(clock * 2.4 + g.ph) * .3; }
+      g.yaw ??= a; const off = Math.atan2(Math.sin(a - g.yaw), Math.cos(a - g.yaw)); g.yaw += off * Math.min(1, dt * (scared ? 12 : g.st === 'para' ? 6 : 5)); a = g.yaw;      // nobody turns in one jump
+      _q.setFromAxisAngle(UP, a); if (g.st === 'para') _q.multiply(_q2.setFromAxisAngle(_s.set(0, 0, 1), Math.sin(S.t * 1.3 + g.id) * .06 - Math.sign(g.fly.v) * .17)).multiply(_q2.setFromAxisAngle(_s.set(1, 0, 0), .08)); else _q.premultiply(_q2.setFromAxisAngle(_s.set(1, 0, 0), -.24)); if (c && c.st !== 'stand') _q.premultiply(c.q); if (scared) _v.y += Math.abs(Math.sin(base)) * .16; else if (walks) _v.y += Math.abs(Math.sin(base)) * .06; else sq = 1 + Math.sin(base) * .03; if (cheer && g.st !== 'para') _v.y += Math.abs(Math.sin(clock * 7 + g.ph)) * .3;
+      if (g.aim && Math.abs(off) < .8) hose(g, dir, a, dt); }
     const k = g.kind === 'g' && g.hp < 2 ? 'n' : g.kind; _m.compose(_v, _q, _s.set(1.12 / sq, 1.12 * sq, 1.12 / sq)); if (count[k] < 40) men[k].setMatrixAt(count[k]++, _m); if (g.st === 'para' && air < 12) { chutes.setMatrixAt(air, _m); cords.setMatrixAt(air++, _m); } }
   for (const k in men) { men[k].count = count[k]; men[k].instanceMatrix.needsUpdate = true; } chutes.count = cords.count = air; chutes.instanceMatrix.needsUpdate = cords.instanceMatrix.needsUpdate = true; let i = 0;
   if (state === 'lost') for (const g of S.guys) if (g.st === 'in' || g.st === 'ground') { _m.compose(_v.copy(g.pos).setY(g.pos.y + 1.75 + Math.sin(clock * 6) * .18), _q.setFromAxisAngle(UP, clock * 2), _s.set(1, 1, 1)); if (i < 40) marks.setMatrixAt(i++, _m); }
@@ -299,7 +309,7 @@ function drawMen(dt) {
   gear.count = i; gear.instanceMatrix.needsUpdate = true;
 }
 /* The stream of a firefighter: drops thrown so that they come down on the fire */
-function hose(g, dir, a, dt) { const x = g.pos.x + Math.sin(a) * .5 + Math.cos(a) * .25, y = g.pos.y + .38, z = g.pos.z + Math.cos(a) * .5 - Math.sin(a) * .25, T0 = .34; for (g.flow = (g.flow || 0) + dt * 90; g.flow > 1; g.flow--) { const e = g.aim, d = [e.pos.x + rr(-.4, .4) * e.hx - x, e.pos.y + rr(-.3, .4) * e.hy - y, e.pos.z + e.hz * .7 * Math.sign(g.pos.z - e.pos.z || 1) - z]; wetDrop(x, y, z, d[0] / T0, d[1] / T0 + 7.5 * T0, d[2] / T0, rr(.05, .11)); if (DROPS.length) DROPS[DROPS.length - 1].end = T0; } if (R() < dt * 12) smoke(g.aim.pos.x + rr(-.5, .5), g.aim.pos.y + rr(-.3, .5), g.aim.pos.z + rr(-.5, .5), rr(.5, .9), STEAM, .45, 1.8, 1, .8); if (R() < dt * 6) sfx.hose(); }
+function hose(g, dir, a, dt) { const x = g.pos.x + Math.sin(a) * .5 + Math.cos(a) * .25, y = g.pos.y + .38, z = g.pos.z + Math.cos(a) * .5 - Math.sin(a) * .25, T0 = .34; for (g.flow = (g.flow || 0) + dt * 90; g.flow > 1; g.flow--) { const e = g.aim, d = [e.pos.x + (Math.sin(clock * 2.4 + g.ph) * (g.pos.z > e.pos.z ? -.65 : .65) + rr(-.15, .15)) * e.hx - x, e.pos.y + rr(-.3, .4) * e.hy - y, e.pos.z + e.hz * .7 * Math.sign(g.pos.z - e.pos.z || 1) - z]; wetDrop(x, y, z, d[0] / T0, d[1] / T0 + 7.5 * T0, d[2] / T0, rr(.05, .11)); if (DROPS.length) DROPS[DROPS.length - 1].end = T0; } if (R() < dt * 12) smoke(g.aim.pos.x + rr(-.5, .5), g.aim.pos.y + rr(-.3, .5), g.aim.pos.z + rr(-.5, .5), rr(.5, .9), STEAM, .45, 1.8, 1, .8); if (R() < dt * 6) sfx.hose(); }
 function emit(dt) {                                                             // new flames and smoke from everything that burns
   hot.length = 0; const at = (p, w) => hot.push([p.x, p.y, p.z, w]);
   for (const c of S.cells) { if (!c.fire || c.st === 'gone' || c.planks.length === 0) continue; at(c.pos, 1);
@@ -341,10 +351,10 @@ function drawShots(dt, real) {
   body.rotation.set(0, arm.yaw, 0); const spot = SLING.pose(arm.v); body.updateMatrixWorld(); const ROCK = SLING.rock;
   const held = spot.applyMatrix4(body.matrixWorld);
   const put = (p, r, spin) => { if (k >= rockM.length) return; const m = rockM[k++]; m.visible = true; m.position.copy(p); m.scale.setScalar(r); m.quaternion.copy(cam.quaternion).multiply(_q2.setFromAxisAngle(_s.set(0, 0, 1), 1.3)).multiply(_q.setFromAxisAngle(_s.set(.3, .9, .1).normalize(), spin)); glow.put(p.x, p.y + r * .5, p.z, r * 7, 1, .34, .06, .3 + Math.sin(clock * 17) * .04 + Math.sin(clock * 29) * .03); };
-  const waits = arm.load > 0 && body.visible; if (waits) put(held, ROCK * s * arm.load, .5); rockFire.rest(held, body.position, ROCK * s, waits ? arm.load : 0, !cur && arm.v > .03, cur ? cl((B.CFG.FLY - cur.t) / SWING * 1.8, 0, 1) : 0);
+  const waits = arm.load > 0 && body.visible; if (waits) { put(held, ROCK * s * arm.load, .5); nest.copy(held); } rockFire.rest(held, body.position, ROCK * s, waits ? arm.load : 0, !cur && arm.v > .03, cur ? cl((B.CFG.FLY - cur.t) / SWING * 1.8, 0, 1) : 0);
   for (const a of S.throws) if (a.rock) {
     const age = B.CFG.FLY - a.t; if (age < SWING) { if (a !== cur) a.from ||= held.clone(); continue; } if (!a.from) { a.from = held.clone(); a.seed = rr(.1, .9); } a.last ||= a.from.clone();
-    const u = cl((age - SWING) / (B.CFG.FLY - SWING), 0, 1), at = (v, o) => { o.copy(a.from).lerp(_s.set(a.x, a.y, a.z), v); o.y += Math.sin(v * Math.PI) * 1.5; return o; }, p = at(u, V()), r = ROCK * (s + (1.08 - s) * u);
+    const u = cl((age - SWING) / (B.CFG.FLY - SWING), 0, 1), p = route(a, u, V()), r = ROCK * (s + (1.08 - s) * u);
     put(p, r, .5 - u * 5); rockFire.fly(a, p, a.last, r, u); a.last.copy(p); if (R() < dt * 50) { const b = R() * 6.3; _v.set(Math.cos(b), Math.sin(b), 0).applyQuaternion(cam.quaternion).multiplyScalar(r * 1.15).add(p); spark(_v.x, _v.y, _v.z, 1.6, HOT, .04, .45, 4); }
   }
   for (let j = k; j < rockM.length; j++) rockM[j].visible = false; rockFire.end();
