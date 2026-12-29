@@ -235,25 +235,29 @@ function camera(dt) {
 
 /* ---------- input: a tap shoots ---------- */
 const ray = new T.Raycaster(), loc = new T.Ray(), box = new T.Box3(), hitP = V(); let ptr = null;
-function aim(px, py) {
+/* What is under this point of the screen: exactly, the way it looks. fit: how much sense it makes to shoot there, 0 is best, none at all: a rock would do nothing */
+function see(px, py) {
   ray.setFromCamera({ x: px / W * 2 - 1, y: 1 - py / H * 2 }, cam); const o = ray.ray.origin, d = ray.ray.direction; let best = null, bd = 1e9; _r.setFromMatrixColumn(cam.matrixWorld, 0).setY(0).normalize();
-  for (const c of S.cells) if (c.st === 'stand') { _q.copy(c.q).invert(); loc.origin.copy(o).sub(c.pos).applyQuaternion(_q); loc.direction.copy(d).applyQuaternion(_q); const m = c.k.weak ? .3 : .16; box.min.set(-c.hx - m, -c.hy, -c.hz - m); box.max.set(c.hx + m, c.hy, c.hz + m); if (!loc.intersectBox(box, hitP)) continue; const e = hitP.distanceTo(loc.origin); if (e > bd) continue; bd = e; hitP.applyQuaternion(c.q).add(c.pos);
+  for (const c of S.cells) if (c.st === 'stand') { _q.copy(c.q).invert(); loc.origin.copy(o).sub(c.pos).applyQuaternion(_q); loc.direction.copy(d).applyQuaternion(_q); box.min.set(-c.hx, -c.hy, -c.hz); box.max.set(c.hx, c.hy, c.hz); if (!loc.intersectBox(box, hitP)) continue; const e = hitP.distanceTo(loc.origin); if (e > bd) continue; bd = e; hitP.applyQuaternion(c.q).add(c.pos);
     const s = ((hitP.x - c.pos.x) * _r.x + (hitP.z - c.pos.z) * _r.z) / (Math.abs(_r.x) * c.hx + Math.abs(_r.z) * c.hz), dir = Math.abs(s) > (c.k.weak ? .05 : .28) ? { x: _r.x * Math.sign(s), z: _r.z * Math.sign(s) } : { x: 0, z: 1 }; best = { cell: c, dir, x: hitP.x, y: hitP.y, z: hitP.z }; }
-  for (const g of S.guys) { const air = g.st === 'para', inside = g.st === 'in' && g.cell.st === 'stand'; if (!air && !inside && g.st !== 'ground') continue; for (const [h, r] of air ? [[.6, .7], [1.9, 1]] : inside ? [[.72, .33]] : [[.55, .7]]) { _v.copy(g.pos).y += h; const t = _v.clone().sub(o).dot(d); if ((t < bd || (inside && best && best.cell === g.cell)) && ray.ray.distanceToPoint(_v) < r) { bd = Math.min(bd, t); best = { guy: g, dir: { x: 0, z: 1 }, x: g.pos.x, y: g.pos.y + .5, z: g.pos.z }; } } }      // soldiers can be hit directly, also through a window
-  if (best && best.cell && best.cell.k.burn === 0 && best.cell.type !== 'tank') onStone(best, o, d);
-  for (const p of S.props) if (!p.gone) { const h = p.kind === 'tree' ? 1.2 : .45; _v.set(p.x, h, p.z); const t = _v.clone().sub(o).dot(d); if (t < bd && ray.ray.distanceToPoint(_v) < (p.kind === 'tree' ? .8 : .85)) { bd = t; best = { prop: p, x: p.x, y: h, z: p.z }; } }
-  if (!best && d.y < 0) { const t = -o.y / d.y, x = o.x + d.x * t, z = o.z + d.z * t; if (S.land.sd(x, z) < 0) best = { x, y: .1, z }; } return best;
+  for (const g of S.guys) { const air = g.st === 'para', inside = g.st === 'in' && g.cell.st === 'stand'; if (!air && !inside && g.st !== 'ground') continue; for (const [h, r] of air ? [[.6, .7], [1.9, 1]] : [[.45, .42], [.95, .38]]) { _v.copy(g.pos).y += h; const t = _v.clone().sub(o).dot(d); if ((t < bd || (inside && best && best.cell === g.cell)) && ray.ray.distanceToPoint(_v) < r) { bd = Math.min(bd, t); best = shotAt(g); } } }      // soldiers can be hit directly, also through a window
+  for (const p of S.props) if (!p.gone) { const h = p.kind === 'tree' ? 1.2 : .45; _v.set(p.x, h, p.z); const t = _v.clone().sub(o).dot(d); if (t < bd && ray.ray.distanceToPoint(_v) < (p.kind === 'tree' ? .7 : .6)) { bd = t; best = { prop: p, x: p.x, y: h, z: p.z }; } }
+  if (!best && d.y < 0) { const t = -o.y / d.y, x = o.x + d.x * t, z = o.z + d.z * t; if (S.land.sd(x, z) < 0) best = { x, y: .1, z }; } if (!best) return null;
+  const c = best.cell, p = best.prop; best.fit = best.guy ? 0 : p ? p.kind === 'tree' ? 22 : p.lit ? 24 : 0 : !c ? undefined : c.type === 'tank' ? 9 : !c.k.burn ? undefined : (c.k.weak ? 0 : c.type === 'roof' ? 24 : c.type === 'deck' ? 18 : 6) + (c.lit ? 14 : 0); return best;
 }
-/* Moves a hit on a stone part to the exact stone it touches. Through an open window: to the nearest edge of it */
-function onStone(a, o, d) {
-  let bd = _v.set(a.x, a.y, a.z).distanceTo(o) + .7, near = 1e9, p = null; const q = V(a.x, a.y, a.z), u = V();
-  for (const k of a.cell.planks) { _q.copy(k.q).invert(); loc.origin.copy(o).sub(k.pos).applyQuaternion(_q); loc.direction.copy(d).applyQuaternion(_q); box.min.copy(k.h).negate(); box.max.copy(k.h); if (loc.intersectBox(box, u)) { const e = u.distanceTo(loc.origin); if (e < bd) { bd = e; near = -1; p = V().copy(u).applyQuaternion(k.q).add(k.pos); a.piece = k; } } if (near < 0) continue;
-    box.clampPoint(_v.copy(q).sub(k.pos).applyQuaternion(_q), u); const e = u.distanceTo(_v); if (e < near) { near = e; p = V().copy(u).applyQuaternion(k.q).add(k.pos); a.piece = k; } }
-  if (p) { a.x = p.x; a.y = p.y; a.z = p.z; }
+const shotAt = g => ({ guy: g, dir: { x: 0, z: 1 }, x: g.pos.x, y: g.pos.y + .5, z: g.pos.z });
+/* A finger is much wider than a soldier. So look all around the tap as well, and take what the player most likely meant: close to the finger and worth a rock.
+   A tap on a concrete or steel room means the soldiers in it. Nothing useful near: the plain thing under the finger, with no fit */
+const FINGER = 30;
+function aim(px, py) {
+  const mid = see(px, py); let best = null, bs = 1e9; const offer = (a, r) => { if (a && a.fit !== undefined && a.fit + r < bs) { bs = a.fit + r; best = a; } }; offer(mid, 0);
+  if (mid && mid.cell && mid.fit === undefined) for (const g of mid.cell.guys) { _v.copy(g.pos).y += .7; _v.project(cam); offer({ ...shotAt(g), fit: 0 }, Math.min(FINGER - 6, Math.hypot((_v.x + 1) / 2 * W - px, (1 - _v.y) / 2 * H - py))); }
+  for (let r = 6; r <= FINGER && r < bs; r += 6) for (let i = 0, k = 6 + r / 3; i < k; i++) { const u = (i + .5) / k * Math.PI * 2; offer(see(px + Math.sin(u) * r, py + Math.cos(u) * r), r); }
+  return best || mid;
 }
 function tap(px, py) {
-  if (state !== 'play' || !S.left) return; const a = aim(px, py); if (!a) return;
-   if (S.matches < 1) return;
+  if (state !== 'play' || !S.left) return; if (S.matches < 1) return; const a = aim(px, py); if (!a) return;
+  if (a.fit === undefined) { sfx.ash(); if (a.cell) tell(a.cell.k.metal ? 'Steel does not burn' : 'Concrete does not burn', 1.4); return; }      // a rock would do nothing here, so it stays in the slingshot
   a.rock = true; B.throwAt(S, a); sfx.throw(); hud(); if (tipT > .05) tipT = .01; const left = S.matches; if (left < 2) B.later(S, B.CFG.FLY, () => { if (state === 'play' && S.matches === left) tell(left ? 'Last shot!' : 'No shots left. Hope for the best!', left ? 1.6 : 2.5); });      // not before the rock has flown past
 }
 const C = $('c');

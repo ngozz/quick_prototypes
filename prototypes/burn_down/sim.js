@@ -25,8 +25,9 @@ const CFG = {
   BOOM: 2.7,         // reach of TNT
   GAS: 4.2,          // how wide the fire of a gas can spreads, FLARE: how high it shoots up
   FLARE: 9,
-  HOSE: 4.6,         // how far a firefighter can spray, and QUENCH: seconds to put one fire out
-  QUENCH: 1.05,
+  HOSE: 4.2,         // how far a firefighter can spray, QUENCH: seconds to put one fire out, REFILL: seconds before he can start on the next one
+  QUENCH: 1.3,
+  REFILL: 3,
   MELT: .55,         // how much of an ice pillar one hit melts. 1 is all of it
   WET: 3.4,          // reach of the water from a tank, and WETFOR: seconds until what got wet can burn again
   WETFOR: 4,
@@ -123,10 +124,10 @@ function make(L, seed = 1, on = () => {}) {
   for (const p of S.props) { const h = p.kind === 'tree' ? 1.25 * p.s : .45, r = p.kind === 'tree' ? .3 : p.r * .85; p.box = SO.make(r, h, r); SO.put(p.box, V(p.x, h, p.z), new T.Quaternion()); }
   for (const [x, z, kind, x2, z2] of L.guys || []) { const g = guy(null, x, 0, z, kind); if (x2 !== undefined) g.to = [x2, z2]; }
   for (const p of L.paras || []) { const g = guy(null, 0, p.y, 0, 'p'); g.st = 'para'; g.fly = { x: 0, z: 0, v: .4, a: 0, ...p }; S.paras.push(g); glide(S, g, 0); }
-  for (const [a, b] of L.bridges || []) {
+  for (const [a, b] of L.bridges || []) {                                         // from the ground it goes up in a small arch, higher up it hangs down a little
     const A = S.cells.find(c => c.id === a), B = S.cells.find(c => c.id === b), d = V(B.pos.x - A.pos.x, 0, B.pos.z - A.pos.z).normalize();
-    const p0 = V(A.pos.x, A.y0 + .06, A.pos.z).addScaledVector(d, A.hx + .1), p1 = V(B.pos.x, B.y0 + .06, B.pos.z).addScaledVector(d, -B.hx - .1), len = p0.distanceTo(p1), n = Math.max(3, Math.round(len / .34)), br = { A, B, segs: [], cut: false }, q = new T.Quaternion().setFromUnitVectors(V(1, 0, 0), d);
-    for (let i = 0; i < n; i++) { const u = (i + .5) / n, k = { c: null, col: 'wood', h: V(len / n / 2 - .02, .05, .36), pos: p0.clone().lerp(p1, u), q: q.clone(), v: V(), av: V(), st: 'bridge', fire: 0, char: 0, tint: S.rr(.85, 1.1), post: -1, lit: 0 }; k.pos.y -= Math.sin(u * Math.PI) * .28; br.segs.push(k); S.planks.push(k); }
+    const p0 = V(A.pos.x, A.y0 + .06, A.pos.z).addScaledVector(d, A.hx + .1), p1 = V(B.pos.x, B.y0 + .06, B.pos.z).addScaledVector(d, -B.hx - .1), len = p0.distanceTo(p1), n = Math.max(3, Math.round(len / .34)), br = { A, B, segs: [], cut: false, low: A.y0 < .5 }, q = new T.Quaternion().setFromUnitVectors(V(1, 0, 0), d);
+    for (let i = 0; i < n; i++) { const u = (i + .5) / n, k = { c: null, col: 'wood', h: V(len / n / 2 - .02, .06, .5), pos: p0.clone().lerp(p1, u), q: q.clone(), v: V(), av: V(), st: 'bridge', fire: 0, char: 0, tint: S.rr(.85, 1.1), post: -1, lit: 0 }; k.pos.y += Math.sin(u * Math.PI) * (br.low ? .5 : -.28); k.q.multiply(_q.setFromAxisAngle(V(0, 0, 1), Math.cos(u * Math.PI) * (br.low ? .5 : -.28) * Math.PI / len)); br.segs.push(k); S.planks.push(k); }
     S.bridges.push(br);
   }
   for (const p of S.props) if (p.kind === 'works') S.works.push(launcher(S, p, null)); for (const c of S.cells) if (c.load === 'f') S.works.push(launcher(S, null, c));
@@ -178,18 +179,19 @@ function hurt(S, g, v, sure) { if (g.st === 'fly' || g.st === 'out' || (!sure &&
 function glide(S, g, dt) { const f = g.fly; f.a += f.v * dt; g.pos.set(f.x + Math.sin(f.a) * f.r, f.y + Math.sin(S.t * .9 + g.id * 2) * .18, f.z + Math.cos(f.a) * f.r * (f.flat ?? 1)); g.face = Math.cos(f.a) * f.v > 0 ? 1 : -1; }
 /* A big burst of fire at p reaches everyone in the air above it */
 function flare(S, p, r, h) { for (const g of S.paras) if (g.st === 'para' && Math.hypot(g.pos.x - p.x, g.pos.z - p.z) < r && g.pos.y < p.y + h) fling(S, g, V(g.pos.x - p.x, 0, g.pos.z - p.z)); }
-/* Walkers and firefighters. A walker turns at the end of his floor. A firefighter picks the nearest fire he can reach and sprays until it is out */
+/* Walkers and firefighters. A walker turns at the end of his floor. A firefighter picks the nearest fire he can reach and sprays until it is out, then he has to refill. He cannot save the house he is in */
 function duty(S, g, dt) {
   const c = g.cell; if (g.kind === 'b' && !(c && c.fire)) { g.walk += dt * .8; if (c) { const w = Math.max(.1, c.hx - .38), u = (g.x0 / w + 1 + g.walk / w) % 4, q = u < 2 ? u - 1 : 3 - u; g.lp.x = q * w; g.face = u < 2 ? 1 : -1; if (c.st === 'stand') g.pos.copy(g.lp).applyQuaternion(c.q).add(c.pos); } else if (g.to) { const l = Math.hypot(g.to[0] - g.x0, g.to[1] - g.z0) || 1, u = (g.walk / l) % 2, q = u < 1 ? u : 2 - u; g.pos.set(g.x0 + (g.to[0] - g.x0) * q, 0, g.z0 + (g.to[1] - g.z0) * q); g.face = (u < 1 ? 1 : -1) * Math.sign(g.to[0] - g.x0 || 1); } }
   if (g.kind !== 'f') return; const near = e => Math.hypot(Math.max(0, Math.abs(e.pos.x - g.pos.x) - e.hx), Math.max(0, Math.abs(e.pos.y - g.pos.y - .5) - e.hy), Math.max(0, Math.abs(e.pos.z - g.pos.z) - e.hz));
+  if (S.t < (g.dry || 0) || (c && c.t.cells.some(e => e.fire && e.st === 'stand'))) { g.aim = null; return; }      // refilling, or his own house is on fire: that is too close to spray
   if (g.aim && !(g.aim.st === 'stand' && g.aim.fire)) g.aim = null; if (!g.aim) { let bd = CFG.HOSE; for (const e of S.cells) if (e.st === 'stand' && e.fire && e.lit < S.t - .35) { const d = near(e); if (d < bd) { bd = d; g.aim = e; } } g.work = 0; if (!g.aim) return; }
-  g.work += dt; g.face = g.aim.pos.x > g.pos.x ? 1 : -1; if (g.work > CFG.QUENCH) { quench(S, g.aim); g.aim = null; for (const q of S.props) if (q.lit && !q.gone && q.kind === 'hay' && Math.hypot(q.x - g.pos.x, q.z - g.pos.z) < CFG.HOSE) q.lit = 0; }
+  g.work += dt; g.face = g.aim.pos.x > g.pos.x ? 1 : -1; if (g.work > CFG.QUENCH) { quench(S, g.aim); g.aim = null; g.dry = S.t + CFG.REFILL; for (const q of S.props) if (q.lit && !q.gone && q.kind === 'hay' && Math.hypot(q.x - g.pos.x, q.z - g.pos.z) < CFG.HOSE) q.lit = 0; }
 }
 
 /* ---------- breaking ---------- */
 const HARD = { stone: 1, sill: 1, ice: 1, water: 1, steel: 1, iron: 1 };
 function loosen(S, k, v, av, fire) { if (k.st === 'fly') return; k.st = 'fly'; k.v.copy(v); k.av.copy(av); k.skip = k.c; k.c = null; k.t0 = S.t; if (fire && !HARD[k.col]) k.fire = S.t + S.rr(1.6, 3); S.loose.push(k); }
-function unhook(S, c) { for (const b of S.bridges) if (!b.cut && (b.A === c || b.B === c)) snap(S, b); }
+function unhook(S, c) { for (const b of S.bridges) if (!b.cut && !b.low && (b.A === c || b.B === c)) snap(S, b); }      // one on the ground stands by itself, so the fire still gets across when the house is gone
 function shatter(S, c, power, fire) {
   if (c.st === 'gone') return; c.st = 'gone'; c.t.check = true; const v = V(), av = V();
   for (const k of c.planks) { if (k.col === 'water') { k.st = 'lost'; k.c = null; continue; } v.copy(k.pos).sub(c.pos); v.multiplyScalar(power * S.rr(.5, 1.5) / Math.max(1, c.hx)).addScaledVector(c.v, .45); v.y = Math.abs(v.y) * .8 + S.rr(0, power * .9); loosen(S, k, v, av.set(S.rr(-6, 6), S.rr(-6, 6), S.rr(-6, 6)), fire); }
@@ -448,7 +450,7 @@ function step(S, dt = 1 / 60) {
   for (const b of S.builds) if (b.check) balance(S, b);
   for (const b of S.bridges) if (!b.cut) { const n = b.segs.length;
     if (b.A.lit && t - b.A.lit > .3 && !b.segs[0].lit) b.segs[0].lit = t; if (b.B.lit && t - b.B.lit > .3 && !b.segs[n - 1].lit) b.segs[n - 1].lit = t;
-    for (let i = 0; i < n; i++) if (b.segs[i].lit && t - b.segs[i].lit > .14) { if (i) b.segs[i - 1].lit ||= t; else lightAll(S, b.A); if (i < n - 1) b.segs[i + 1].lit ||= t; else lightAll(S, b.B); }
+    for (let i = 0; i < n; i++) if (b.segs[i].lit && t - b.segs[i].lit > .1) { if (i) b.segs[i - 1].lit ||= t; else lightAll(S, b.A); if (i < n - 1) b.segs[i + 1].lit ||= t; else lightAll(S, b.B); }
     if (b.segs.some(k => k.lit && t - k.lit > 2.4)) snap(S, b); }
 
   for (const p of S.props) { if (p.log) { p.x = p.log.pos.x; p.z = p.log.pos.z; } if (!p.lit || p.gone || p.lit > t) continue; const age = t - p.lit;
