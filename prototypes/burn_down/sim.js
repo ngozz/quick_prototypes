@@ -107,7 +107,7 @@ function sow(S, L) {
   for (let i = Math.ceil(-E / TUFT); i <= E / TUFT; i++) for (let j = Math.ceil(-E / TUFT); j <= E / TUFT; j++) {
     const n = Math.sin(i * 12.9 + j * 78.2) * 43758.5, h = n - Math.floor(n), x = (i + (j % 2 ? .25 : -.25) + (h - .5) * .3) * TUFT, z = (j + (h * 7 % 1 - .5) * .3) * TUFT; if (S.land.sd(x, z) > -.3) continue;
     let near = 9; for (const g of L.grass) { const w = g.w || .62; for (let k = 0; k + 3 < g.length || k === 0; k += 2) near = Math.min(near, seg(x, z, g[k], g[k + 1], g[k + 2] ?? g[k], g[k + 3] ?? g[k + 1]) - w); } if (near > 0) continue;
-    if (M.some(c => Math.abs(x - c.at.x) < c.hx + .06 && Math.abs(z - c.at.z) < c.hz + .06 && !(c.hx < .4 && c.hz < .4))) continue; G.push({ x, z, h, pos: V(x, .3, z), hx: .4, hy: .1, hz: .3, lit: 0, gone: false, wet: 0, next: [], homes: [], things: [], id: G.length }); }
+    if (M.some(c => Math.abs(x - c.at.x) < c.hx + .06 && Math.abs(z - c.at.z) < c.hz + .06 && !(c.hx < .4 && c.hz < .4))) continue; G.push({ x, z, h, edge: Math.min(1, -near / .4), pos: V(x, .3, z), hx: .4, hy: .1, hz: .3, lit: 0, gone: false, wet: 0, next: [], homes: [], things: [], id: G.length }); }
   for (const a of G) { for (const b of G) if (a !== b && Math.hypot(a.x - b.x, a.z - b.z) < TUFT * 1.75) a.next.push(b);
     for (const t of S.builds) if (t.cells.some(c => c.y0 < .1 && Math.hypot(Math.max(0, Math.abs(a.x - c.at.x) - c.hx), Math.max(0, Math.abs(a.z - c.at.z) - c.hz)) < .5)) a.homes.push(t); for (const q of S.props) if (Math.hypot(q.x - a.x, q.z - a.z) < q.r + .35) a.things.push(q); }
 }
