@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-29",
+  "updated_at": "2026-12-30",
   "rules": {
     "count_per_run": 2,
     "concept": "Draw from past/present well-known games/themes AND/OR popular modern casual mobile games, with a genuinely unique turn-to-turn gameplay twist or 2-game mashup. Never ship a thin reskin or quota wrapper.",
@@ -71,6 +71,24 @@
       "twist": "Fire directional arrows that pierce matching-color core targets while wrong colors or other arrows block the shot and cost a heart",
       "revive_hook": "Zero-heart near-miss ('1 target left!') offers +2 Hearts & Clear Blocker for 50 play coins",
       "added_at": "2026-12-29",
+      "status": "pending"
+    },
+    {
+      "slug": "pour_lock",
+      "title": "Pour Lock",
+      "base_games": "Water Sort × Sealed Flasks",
+      "twist": "Complete a full matching-color flask to shatter its wax seal and unlock reserve tubes under a tight BFS-tuned pour budget",
+      "revive_hook": "Out of pours offers +4 Extra Pours; deadlock offers +1 Reserve Tube & +3 Pours for 50 play coins",
+      "added_at": "2026-12-30",
+      "status": "pending"
+    },
+    {
+      "slug": "tile_weld",
+      "title": "Tile Weld",
+      "base_games": "Block Blast × Match-4 Clusters",
+      "twist": "Place polyomino pieces onto a 5×5 board where orthogonal 4+ matching color clusters auto-weld and burst alongside full lines",
+      "revive_hook": "No-space near-miss ('X tiles left!') offers Bomb 3×3 Center (counts toward goal!) & Continue for 50 play coins",
+      "added_at": "2026-12-30",
       "status": "pending"
     }
   ],

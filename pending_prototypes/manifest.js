@@ -53,5 +53,27 @@ window.PENDING_PROTOTYPES = [
     addedAt: "2026-12-29",
     status: "pending",
     path: "./arrow_blast/"
+  },
+  {
+    slug: "pour_lock",
+    title: "Pour Lock",
+    baseGames: "Water Sort × Sealed Flasks",
+    twist: "Complete a full matching-color flask to shatter its wax seal and unlock reserve tubes under a tight BFS-tuned pour budget.",
+    reviveHook: "Out of pours offers +4 Extra Pours; deadlock offers +1 Reserve Tube & +3 Pours for 50 coins.",
+    levels: 5,
+    addedAt: "2026-12-30",
+    status: "pending",
+    path: "./pour_lock/"
+  },
+  {
+    slug: "tile_weld",
+    title: "Tile Weld",
+    baseGames: "Block Blast × Match-4 Clusters",
+    twist: "Place polyomino pieces onto a 5×5 board where orthogonal 4+ matching color clusters auto-weld and burst alongside full lines.",
+    reviveHook: "No-space near-miss ('X tiles left!') offers Bomb 3×3 Center (counts toward goal!) & Continue for 50 coins.",
+    levels: 5,
+    addedAt: "2026-12-30",
+    status: "pending",
+    path: "./tile_weld/"
   }
 ];
