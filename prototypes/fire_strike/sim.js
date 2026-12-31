@@ -198,7 +198,7 @@ function ignite(S, x, y, z, r, embers) {
   if (!embers) for (const c of S.cells) if (c.st === 'stand' && burns(c) && y > c.y0 - r && y < c.top + r) { const dy = Math.max(0, c.y0 - y, y - c.top); if (c.k.four) c.posts.forEach((p, i) => { if (Math.hypot(p.x - x, p.z - z, dy) < r) light(S, c, i, .05); }); else if (Math.hypot(Math.max(0, Math.abs(c.pos.x - x) - c.hx), Math.max(0, Math.abs(c.pos.z - z) - c.hz), dy) < r * .8) light(S, c, 0, .05); }
   { for (const p of S.props) if (level(S, y, p.y, 2.4) && Math.hypot(p.x - x, p.z - z) < r + p.r) lightProp(S, p, .1);
     for (const g of S.guys) if (g.st === 'ground' && level(S, y, g.pos.y, 2.4) && Math.hypot(g.pos.x - x, g.pos.z - z) < r * .8) hurt(S, g, V(g.pos.x - x, 0, g.pos.z - z).normalize().multiplyScalar(2)); }
-  for (const b of S.bridges) if (!b.cut) for (const k of b.segs) if (!k.lit && Math.hypot(k.pos.x - x, k.pos.y - y, k.pos.z - z) < r) k.lit = S.t;
+  if (!embers) for (const b of S.bridges) if (!b.cut) for (const k of b.segs) if (!k.lit && Math.hypot(k.pos.x - x, k.pos.y - y, k.pos.z - z) < r) k.lit = S.t;
 }
 /* A burning rock lights the side it hit, so that side gives way first. dir: which side, as seen by the player */
 function lightSide(S, c, dir) { c.push = dir; c.rocks = (c.rocks || 0) + 1; if (c.k.ice) return melt(S, c, CFG.MELT); if (!c.k.four) return light(S, c, 0); const o = [0, 1, 2, 3].sort((a, b) => c.posts[b].dx * dir.x + c.posts[b].dz * dir.z - c.posts[a].dx * dir.x - c.posts[a].dz * dir.z); light(S, c, o[0]); light(S, c, o[1], .08); }

@@ -256,14 +256,14 @@ function lost() {                                                              /
 }
 
 /* ---------- camera ---------- */
-const TILT = .62, _v = V(), _r = V(), UP = V(0, 1, 0), _m = new T.Matrix4(), _q = new T.Quaternion(), _q2 = new T.Quaternion(), _s = V(), _c = C3(0), home = V();
+const VIEW = 16 * Math.PI / 180, TILT = .62, _v = V(), _r = V(), UP = V(0, 1, 0), _m = new T.Matrix4(), _q = new T.Quaternion(), _q2 = new T.Quaternion(), _s = V(), _c = C3(0), home = V();
 let W = 1, H = 1, pitch = .62, corners = [], stale = true, midY = 3, wide = false; const manual = /[?&]manual/.test(location.search);
 function resize() { const a = $('app'); W = a.clientWidth || 1; H = a.clientHeight || 1; rd.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); stale = true; }
 /* What must stay on the screen: the whole map, every part and everyone in the air */
 function fit() {
   corners = []; const put = (x, y, z, a, b, c) => { for (const i of [-1, 1]) for (const j of [-1, 1]) for (const k of [-1, 1]) corners.push([x + i * a, y + j * b, z + k * c]); };
   for (const c of S.cells) put(c.at.x, c.at.y, c.at.z, c.hx + .1, c.hy, c.hz + .1); for (const { pts } of S.land.loops) for (const [x, z] of pts) corners.push([x, 0, z]); for (const l of S.land.steps || []) for (const { pts } of l.loops) for (const [x, z] of pts) corners.push([x, l.y, z]); for (const g of S.paras) for (let i = 0; i < 8; i++) { const a = i * .785, f = g.fly; put(f.x + Math.sin(a) * f.r, f.y + 1.2, f.z + Math.cos(a) * f.r * (f.flat ?? 1), 1.05, 1.4, .4); }
-  pitch = saved.angle != null ? saved.angle * Math.PI / 180 : S.L.pitch || TILT; midY = Math.max(...S.cells.map(c => c.top)) * .4; stale = true; frameUp(); look.copy(home); zoom = 1;
+  pitch = saved.angle != null ? saved.angle * Math.PI / 180 : S.L.pitch || VIEW; midY = Math.max(...S.cells.map(c => c.top)) * .4; stale = true; frameUp(); look.copy(home); zoom = 1;
 }
 /* How far away the camera stands and what it looks at, so that all of it fits between the numbers at the top and the slingshot at the bottom */
 function frameUp() {
