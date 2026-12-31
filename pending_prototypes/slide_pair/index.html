@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Slide Pair — Pending Prototype</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: #0b1120; color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .app {
+      max-width: 440px; min-height: 100vh; margin: 0 auto;
+      padding: 12px 14px 20px; display: flex; flex-direction: column; gap: 11px;
+    }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .back {
+      color: #94a3b8; text-decoration: none; font-size: 13px; font-weight: 600;
+      padding: 6px 10px; border-radius: 10px; background: #1e293b;
+    }
+    .title-wrap { text-align: center; flex: 1; }
+    .game-title { font-size: 17px; font-weight: 800; letter-spacing: 0.3px; }
+    .game-tag { font-size: 11px; color: #fbbf24; font-weight: 600; }
+    .btn-icon {
+      border: 0; background: #1e293b; color: #e2e8f0; border-radius: 10px;
+      padding: 6px 10px; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .stat {
+      background: #131c31; border: 1px solid #1e293b; border-radius: 12px;
+      padding: 7px 8px; text-align: center;
+    }
+    .stat-label { font-size: 10px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat-val { font-size: 16px; font-weight: 800; margin-top: 2px; }
+    .level-meta { text-align: center; }
+    #level-name { font-size: 14px; font-weight: 700; color: #f1f5f9; }
+    #level-sub { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+    .level-nav { display: flex; justify-content: center; gap: 6px; margin-top: 6px; }
+    .lvl-btn {
+      width: 30px; height: 26px; border-radius: 8px; border: 1px solid #334155;
+      background: #0f172a; color: #cbd5e1; font-weight: 700; font-size: 12px; cursor: pointer;
+    }
+    .lvl-btn.active { background: #fbbf24; color: #451a03; border-color: #fbbf24; }
+    .grid-wrap {
+      background: #111827; border: 1px solid #1e293b; border-radius: 18px;
+      padding: 12px; aspect-ratio: 1 / 1; display: flex;
+    }
+    .grid { display: grid; gap: 7px; width: 100%; height: 100%; }
+    .cell {
+      border: 1px solid rgba(148,163,184,0.1); background: #0f172a;
+      border-radius: 12px; display: flex; align-items: center; justify-content: center;
+      padding: 0; cursor: pointer;
+    }
+    .cell.wall { background: #1e293b; color: #475569; font-size: 20px; cursor: default; }
+    .cell.slide-ok { border: 2px dashed rgba(251,191,36,0.55); background: rgba(251,191,36,0.08); }
+    .tile {
+      width: 84%; height: 84%; border-radius: 11px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 26px; font-weight: 900; box-shadow: inset 0 -4px 0 rgba(0,0,0,0.22);
+      transition: transform 0.12s, box-shadow 0.12s;
+    }
+    .tile.selected { transform: scale(1.08); outline: 3px solid #f8fafc; }
+    .tile.pair-ready { animation: pulse 0.9s infinite; outline: 3px solid #22c55e; }
+    @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.08)} }
+    .legend {
+      background: #131c31; border: 1px solid #1e293b; border-radius: 12px;
+      padding: 9px 12px; font-size: 12px; color: #cbd5e1; line-height: 1.4; text-align: center;
+    }
+    .toast {
+      position: fixed; left: 50%; top: 72px; transform: translateX(-50%) translateY(-10px);
+      background: #1e293b; color: #f8fafc; padding: 7px 14px; border-radius: 999px;
+      font-size: 12px; font-weight: 800; opacity: 0; pointer-events: none;
+      transition: all 0.2s; z-index: 30;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .toast.good { background: #16a34a; color: #fff; }
+    .toast.bad { background: #e11d48; color: #fff; }
+    .overlay {
+      position: fixed; inset: 0; background: rgba(2,6,23,0.78);
+      display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50;
+    }
+    .overlay.show { display: flex; }
+    .ov-card {
+      width: 100%; max-width: 340px; background: #111827; border: 1px solid #334155;
+      border-radius: 20px; padding: 22px 18px; text-align: center;
+    }
+    .ov-badge {
+      display: inline-block; font-size: 11px; font-weight: 800; padding: 4px 10px;
+      border-radius: 999px; margin-bottom: 10px;
+    }
+    .ov-badge.win { background: #14532d; color: #86efac; }
+    .ov-badge.lose { background: #4c0519; color: #fda4af; }
+    .ov-title { font-size: 20px; font-weight: 900; margin: 0 0 6px; }
+    .ov-sub { font-size: 13px; color: #94a3b8; margin: 0 0 18px; line-height: 1.45; }
+    .ov-actions { display: flex; flex-direction: column; gap: 9px; }
+    .btn {
+      border: 0; border-radius: 12px; padding: 12px 14px; font-size: 14px;
+      font-weight: 800; cursor: pointer;
+    }
+    .btn.primary { background: #fbbf24; color: #451a03; }
+    .btn.revive { background: linear-gradient(90deg, #f59e0b, #f97316); color: #fff; }
+    .btn.revive:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.ghost { background: #1e293b; color: #e2e8f0; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <a class="back" href="../">← Pending</a>
+      <div class="title-wrap">
+        <div class="game-title">Slide Pair</div>
+        <div class="game-tag">Mahjong Flow × Line-of-Sight</div>
+      </div>
+      <button class="btn-icon" id="btn-reset">↻</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="stat-label">Moves</div><div class="stat-val" id="stat-moves">0</div></div>
+      <div class="stat"><div class="stat-label">Pairs</div><div class="stat-val" id="stat-pairs">0</div></div>
+      <div class="stat"><div class="stat-label">Coins</div><div class="stat-val" id="stat-coins">100</div></div>
+    </div>
+
+    <div class="level-meta">
+      <div id="level-name">L1</div>
+      <div id="level-sub"></div>
+      <div class="level-nav" id="level-nav"></div>
+    </div>
+
+    <div class="grid-wrap">
+      <div class="grid" id="grid"></div>
+    </div>
+
+    <div class="legend">
+      Tap a tile, then tap its <b>matching pair</b> on a clear row/col — or tap a <b>dashed cell</b> to slide it!
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="overlay" id="overlay">
+    <div class="ov-card">
+      <div class="ov-badge" id="ov-badge"></div>
+      <h2 class="ov-title" id="ov-title"></h2>
+      <p class="ov-sub" id="ov-sub"></p>
+      <div class="ov-actions" id="ov-actions"></div>
+    </div>
+  </div>
+
+  <script src="./sim.js"></script>
+  <script src="./levels.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>

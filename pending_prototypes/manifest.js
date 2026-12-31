@@ -75,5 +75,27 @@ window.PENDING_PROTOTYPES = [
     addedAt: "2026-12-30",
     status: "pending",
     path: "./tile_weld/"
+  },
+  {
+    slug: "hole_grow",
+    title: "Hole Grow",
+    baseGames: "Hole Stars × Turn-Based Grid Puzzle",
+    twist: "Move a growing black hole step-by-step where larger tiers block your path until you swallow enough smaller items to level up.",
+    reviveHook: "BFS-tuned exact +2 step margin triggers '1 item left!' near-miss with +4 Extra Steps for 50 coins.",
+    levels: 5,
+    addedAt: "2026-12-31",
+    status: "pending",
+    path: "./hole_grow/"
+  },
+  {
+    slug: "slide_pair",
+    title: "Slide Pair",
+    baseGames: "Mahjong Flow × Line-of-Sight Match",
+    twist: "Match identical tiles along clear rows/columns or slide tiles into open lanes to unblock and align pairs under a tight move cap.",
+    reviveHook: "Zero-move near-miss ('1 pair left!') offers +4 Moves & Auto-Pair for 50 coins.",
+    levels: 5,
+    addedAt: "2026-12-31",
+    status: "pending",
+    path: "./slide_pair/"
   }
 ];
