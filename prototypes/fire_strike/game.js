@@ -256,32 +256,32 @@ function lost() {                                                              /
 }
 
 /* ---------- camera ---------- */
-const _v = V(), _r = V(), UP = V(0, 1, 0), _m = new T.Matrix4(), _q = new T.Quaternion(), _q2 = new T.Quaternion(), _s = V(), _c = C3(0), home = V();
+const TILT = .62, _v = V(), _r = V(), UP = V(0, 1, 0), _m = new T.Matrix4(), _q = new T.Quaternion(), _q2 = new T.Quaternion(), _s = V(), _c = C3(0), home = V();
 let W = 1, H = 1, pitch = .62, corners = [], stale = true, midY = 3, wide = false; const manual = /[?&]manual/.test(location.search);
 function resize() { const a = $('app'); W = a.clientWidth || 1; H = a.clientHeight || 1; rd.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); stale = true; }
 /* What must stay on the screen: the whole map, every part and everyone in the air */
 function fit() {
   corners = []; const put = (x, y, z, a, b, c) => { for (const i of [-1, 1]) for (const j of [-1, 1]) for (const k of [-1, 1]) corners.push([x + i * a, y + j * b, z + k * c]); };
   for (const c of S.cells) put(c.at.x, c.at.y, c.at.z, c.hx + .1, c.hy, c.hz + .1); for (const { pts } of S.land.loops) for (const [x, z] of pts) corners.push([x, 0, z]); for (const l of S.land.steps || []) for (const { pts } of l.loops) for (const [x, z] of pts) corners.push([x, l.y, z]); for (const g of S.paras) for (let i = 0; i < 8; i++) { const a = i * .785, f = g.fly; put(f.x + Math.sin(a) * f.r, f.y + 1.2, f.z + Math.cos(a) * f.r * (f.flat ?? 1), 1.05, 1.4, .4); }
-  pitch = S.L.pitch || .62; midY = Math.max(...S.cells.map(c => c.top)) * .4; stale = true; frameUp(); look.copy(home); zoom = 1;
+  pitch = saved.angle != null ? saved.angle * Math.PI / 180 : S.L.pitch || TILT; midY = Math.max(...S.cells.map(c => c.top)) * .4; stale = true; frameUp(); look.copy(home); zoom = 1;
 }
 /* How far away the camera stands and what it looks at, so that all of it fits between the numbers at the top and the slingshot at the bottom */
 function frameUp() {
   if (!stale) return; stale = false; const t = Math.tan(cam.fov * Math.PI / 360), sp = Math.sin(pitch), cp = Math.cos(pitch), hi = t * (1 - 2 * Math.min(.2, 74 / H)), lo = t * (1 - 2 * .2), tx = t * cam.aspect * .965, L = corners.map(([x, y, z]) => { const h = y - midY; return [Math.abs(x), h * cp - z * sp, h * sp + z * cp]; });      // right, up, towards the camera
-  const ok = d => { let e = -1e9, f = 1e9; for (const [x, y, z] of L) { const k = d - z; if (k < 1 || x > k * tx) return false; e = Math.max(e, y - k * hi); f = Math.min(f, y + k * lo); } if (e > f) return false; home.set(0, midY + (e + f) / 2 / cp, 0); return true; };
+  const ok = d => { let e = -1e9, f = 1e9; for (const [x, y, z] of L) { const k = d - z; if (k < 1 || x > k * tx) return false; e = Math.max(e, y - k * hi); f = Math.min(f, y + k * lo); } if (e > f) return false; home.set(0, midY + (e + f) / 2 * cp, -(e + f) / 2 * sp); return true; };
   let a = 5, b = 160; for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (ok(m)) b = m; else a = m; } dist = b * 1.02; ok(dist);
 }
 function camera(dt) {
   frameUp(); const near = state === 'lost' ? zoomIn : wide || state === 'won' ? 1.12 : 1, k = Math.min(1, dt * (near > 1 ? 1.7 : 3.2)); zoom += (near - zoom) * k; look.lerp(state === 'lost' ? focus : home, k);
-  const d = dist * zoom, sh = calm ? 0 : shake * shake * .5; cam.position.set(look.x + rr(-sh, sh), look.y + Math.sin(pitch) * d + rr(-sh, sh), look.z + Math.cos(pitch) * d); cam.lookAt(look); cam.updateMatrixWorld(); shake = Math.max(0, shake - dt * 1.7);
+  const d = dist * zoom, sh = calm ? 0 : shake * shake * .5; cam.position.set(look.x + rr(-sh, sh), look.y + Math.sin(pitch) * d + rr(-sh, sh), look.z + Math.cos(pitch) * d); cam.up.set(0, Math.cos(pitch), -Math.sin(pitch)); cam.lookAt(look); cam.updateMatrixWorld(); shake = Math.max(0, shake - dt * 1.7);
 }
 
 /* ---------- input: a tap shoots ---------- */
 const ray = new T.Raycaster(), loc = new T.Ray(), box = new T.Box3(), hitP = V(); let ptr = null;
 /* Where a look from o in direction d meets the ground */
 function floor(o, d) {
-  const at = t => ({ t, x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t }), L = S.land, end = -o.y / d.y; if (!L.steps) { const p = at(end); return L.sd(p.x, p.z) < 0 ? { ...p, y: 0 } : null; }
-  for (let t = (L.top + .01 - o.y) / d.y, q = t; ; q = t, t = Math.min(end, t + .12)) { let p = at(t); if (L.sd(p.x, p.z) < 0 && p.y <= L.h(p.x, p.z) + 1e-4) { let a = q, b = t; for (let i = 0; i < 8; i++) { const m = (a + b) / 2; p = at(m); if (p.y <= L.h(p.x, p.z)) b = m; else a = m; } p = at(b); return { ...p, y: Math.min(p.y + .02, L.h(p.x, p.z)) }; } if (t >= end) return null; }
+  const at = t => ({ t, x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t }), L = S.land, far = -o.y / d.y, end = Math.min(far, dist * zoom + 28); if (!L.steps) { const p = at(far); return L.sd(p.x, p.z) < 0 ? { ...p, y: 0 } : null; }
+  for (let t = Math.min(end, Math.max((L.top + .01 - o.y) / d.y, dist * zoom - 28, 0)), q = t; ; q = t, t = Math.min(end, t + .12)) { let p = at(t); if (L.sd(p.x, p.z) < 0 && p.y <= L.h(p.x, p.z) + 1e-4) { let a = q, b = t; for (let i = 0; i < 8; i++) { const m = (a + b) / 2; p = at(m); if (p.y <= L.h(p.x, p.z)) b = m; else a = m; } p = at(b); return { ...p, y: Math.min(p.y + .02, L.h(p.x, p.z)) }; } if (t >= end) return null; }
 }
 /* What is under this point of the screen: exactly, the way it looks. fit: how much sense it makes to shoot there, 0 is best, none at all: a rock would do nothing */
 function see(px, py) {
@@ -321,7 +321,11 @@ function tap(px, py) {
 const C = $('c');
 C.addEventListener('pointerdown', e => { snd.wake(); const b = C.getBoundingClientRect(); tap(e.clientX - b.left, e.clientY - b.top); });
 $('again').onclick = () => { snd.wake(); start(n, true); };
-$('pause').onclick = () => { snd.wake(); const g = $('grid'); g.innerHTML = ''; LEVELS.forEach((L, i) => { const b = document.createElement('button'); b.innerHTML = `${i + 1}${starRow(saved.best[i] ? starsFor(saved.best[i], L) : 0)}`; b.setAttribute('aria-label', `Level ${i + 1}, ${L.name}`); b.className = (saved.best[i] ? 'done ' : '') + (i === n ? 'cur' : ''); b.onclick = () => start(i); g.append(b); }); $('snd').textContent = `Sound: ${snd.on ? 'on' : 'off'}`; $('menu').hidden = false; };
+$('pause').onclick = () => { snd.wake(); const g = $('grid'); g.innerHTML = ''; LEVELS.forEach((L, i) => { const b = document.createElement('button'); b.innerHTML = `${i + 1}${starRow(saved.best[i] ? starsFor(saved.best[i], L) : 0)}`; b.setAttribute('aria-label', `Level ${i + 1}, ${L.name}`); b.className = (saved.best[i] ? 'done ' : '') + (i === n ? 'cur' : ''); b.onclick = () => start(i); g.append(b); }); $('snd').textContent = `Sound: ${snd.on ? 'on' : 'off'}`; showAngle(); $('menu').hidden = false; };
+/* Viewing angle, the same for all levels: 0 is exactly from the side, 90 straight from above. While the slider moves, the menu makes way for the map */
+const degrees = () => Math.round(pitch * 180 / Math.PI), showAngle = () => { $('ang').value = degrees(); $('angv').textContent = degrees() + '°'; $('angr').disabled = saved.angle == null; };
+function setAngle(a) { saved.angle = a; save(); fit(); showAngle(); }
+$('ang').oninput = e => { $('menu').classList.add('peek'); setAngle(+e.target.value); }; for (const e of ['change', 'pointerup', 'pointercancel', 'blur']) $('ang').addEventListener(e, () => $('menu').classList.remove('peek')); $('angr').onclick = () => setAngle(null);
 $('resume').onclick = () => { $('menu').hidden = true; }; $('snd').onclick = () => { snd.toggle(); $('snd').textContent = `Sound: ${snd.on ? 'on' : 'off'}`; };
 addEventListener('resize', resize); document.addEventListener('visibilitychange', () => snd.hush(document.hidden)); C.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -361,7 +365,7 @@ function drawMen(dt) {
     if (g.st === 'fly') { _q.setFromAxisAngle(_s.set(1, .3, .4).normalize(), (S.t - g.t0) * g.spin); _v.y += .3; }
     else { const walks = g.kind === 'b' && !scared && !cheer && (c || g.to) && S.t >= g.rest, base = scared ? clock * 14 + g.ph : walks ? clock * 9 + g.ph : clock * 2.2 + g.ph; let a = scared ? Math.sin(clock * 6 + g.ph) * 1.6 : walks ? g.way : g.a * .5 + Math.sin(clock * .7 + g.ph) * .3; if (g.st === 'para') a = g.way; if (g.aim || g.hose) { dir.copy((g.aim || g.hose).pos).sub(g.pos); if ((g.aim && g.aim === c) || dir.z * dir.z + dir.x * dir.x < .5) dir.z = Math.max(dir.z, 0) + 1; a = Math.atan2(dir.x, dir.z) + Math.sin(clock * 2.4 + g.ph) * .3; }
       g.yaw ??= a; const off = Math.atan2(Math.sin(a - g.yaw), Math.cos(a - g.yaw)); g.yaw += off * Math.min(1, dt * (scared ? 12 : g.st === 'para' ? 6 : 5)); a = g.yaw;      // nobody turns in one jump
-      _q.setFromAxisAngle(UP, a); if (g.st === 'para') _q.multiply(_q2.setFromAxisAngle(_s.set(0, 0, 1), Math.sin(S.t * 1.3 + g.id) * .06 - Math.sign(g.fly.v) * .17)).multiply(_q2.setFromAxisAngle(_s.set(1, 0, 0), .08)); else _q.premultiply(_q2.setFromAxisAngle(_s.set(1, 0, 0), -.24)); if (c && c.st !== 'stand') _q.premultiply(c.q); if (scared) _v.y += Math.abs(Math.sin(base)) * .16; else if (walks) _v.y += Math.abs(Math.sin(base)) * .06; else sq = 1 + Math.sin(base) * .03; if (cheer && g.st !== 'para') _v.y += Math.abs(Math.sin(clock * 7 + g.ph)) * .3;
+      _q.setFromAxisAngle(UP, a); if (g.st === 'para') _q.multiply(_q2.setFromAxisAngle(_s.set(0, 0, 1), Math.sin(S.t * 1.3 + g.id) * .06 - Math.sign(g.fly.v) * .17)).multiply(_q2.setFromAxisAngle(_s.set(1, 0, 0), .08)); else _q.premultiply(_q2.setFromAxisAngle(_s.set(1, 0, 0), -Math.min(.55, pitch * .39))); if (c && c.st !== 'stand') _q.premultiply(c.q); if (scared) _v.y += Math.abs(Math.sin(base)) * .16; else if (walks) _v.y += Math.abs(Math.sin(base)) * .06; else sq = 1 + Math.sin(base) * .03; if (cheer && g.st !== 'para') _v.y += Math.abs(Math.sin(clock * 7 + g.ph)) * .3;
       if ((g.aim || g.hose) && Math.abs(off) < .8) hose(g, dir, a, dt); }
     const k = g.kind === 'g' && g.hp < 2 ? 'n' : g.kind; g.size ??= sizeOf(g); g.size += (sizeOf(g) - g.size) * Math.min(1, dt * 6); const z = g.size; _m.compose(_v, _q, _s.set(z / sq, z * sq, z / sq)); if (count[k] < 40) men[k].setMatrixAt(count[k]++, _m); if (g.st === 'para' && air < 12) { chutes.setMatrixAt(air, _m); cords.setMatrixAt(air++, _m); } }
   for (const k in men) { men[k].count = count[k]; men[k].instanceMatrix.needsUpdate = true; } chutes.count = cords.count = air; chutes.instanceMatrix.needsUpdate = cords.instanceMatrix.needsUpdate = true; let i = 0;
@@ -409,7 +413,8 @@ function drawShots(dt, real) {
   let k = 0; rockFire.begin(dt);
   if (cur) { if (cur !== arm.cur) { arm.cur = cur; arm.from = arm.v; } const u = cl((B.CFG.FLY - cur.t) / SWING, 0, 1); arm.v = arm.from < .4 ? arm.from + (1 - arm.from) * u * u : u < .45 ? arm.from + (.35 - arm.from) * u / .45 : .35 + .65 * ((u - .45) / .55) ** 2; arm.since = 0; arm.load = 1; _v.set(cur.x, cur.y, cur.z).project(cam); arm.yaw += (cl(-_v.x * .5, -.4, .4) - arm.yaw) * Math.min(1, dt * 22); }
   else { arm.since += dt; if (arm.since < .2) arm.v = 1 + Math.sin(arm.since * 32) * Math.exp(-arm.since * 14) * .09; else arm.v += (0 - arm.v) * (1 - Math.exp(-dt * 8)); if (arm.since < .34) arm.load = 0; else if (S.matches > 0) arm.load = Math.min(1, arm.load + dt * 6); else arm.load = 0; if (arm.since > .5) arm.yaw *= Math.exp(-dt * 5); }
-  body.rotation.set(0, arm.yaw, 0); const spot = SLING.pose(arm.v); body.updateMatrixWorld(); const ROCK = SLING.rock;
+  body.quaternion.copy(cam.quaternion).multiply(_q.setFromAxisAngle(_s.set(1, 0, 0), TILT)).multiply(_q2.setFromAxisAngle(UP, arm.yaw));      // looks the same from every viewing angle
+  const spot = SLING.pose(arm.v); body.updateMatrixWorld(); const ROCK = SLING.rock;
   const held = spot.applyMatrix4(body.matrixWorld);
   const put = (p, r, spin) => { if (k >= rockM.length) return; const m = rockM[k++]; m.visible = true; m.position.copy(p); m.scale.setScalar(r); m.quaternion.copy(cam.quaternion).multiply(_q2.setFromAxisAngle(_s.set(0, 0, 1), 1.3)).multiply(_q.setFromAxisAngle(_s.set(.3, .9, .1).normalize(), spin)); glow.put(p.x, p.y + r * .5, p.z, r * 7, 1, .34, .06, .3 + Math.sin(clock * 17) * .04 + Math.sin(clock * 29) * .03); };
   const waits = arm.load > 0 && body.visible; if (waits) { put(held, ROCK * s * arm.load, .5); nest.copy(held); } rockFire.rest(held, body.position, ROCK * s, waits ? arm.load : 0, !cur && arm.v > .03, cur ? cl((B.CFG.FLY - cur.t) / SWING * 1.8, 0, 1) : 0);

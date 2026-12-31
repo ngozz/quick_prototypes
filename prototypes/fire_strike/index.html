@@ -40,6 +40,9 @@ button:focus-visible{outline:4px solid var(--mint);outline-offset:2px}
 #grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:4px}
 #grid button{height:58px;border-radius:15px;background:#3a3167;font:400 23px/1 'Lilita One',sans-serif}
 #grid .done{background:#17795c}#grid .cur{outline:3px solid var(--sun)}
+#angle{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:4px 12px;padding:10px 14px 6px;border-radius:15px;background:#3a3167;margin-bottom:4px}#angle b{font:400 22px/1 'Lilita One',sans-serif;color:var(--sun);min-width:44px;text-align:right}#angr{min-height:36px;padding:0 12px;border-radius:11px;background:#554a8e}#angr:disabled{opacity:.4;cursor:default}
+#ang{grid-column:1/-1;width:100%;height:40px;margin:0;accent-color:var(--sun);cursor:pointer}#ang:focus-visible{outline:3px solid var(--mint);border-radius:8px}
+#menu.peek{background:none}#menu.peek>div>:not(#angle){visibility:hidden}#menu.peek>div{align-self:end}
 .stars{display:flex;justify-content:center;gap:6px}.stars svg{display:block;width:100%;fill:#ffffff26}.stars .on svg{fill:#ffc93d}
 #big .stars{margin:10px 0 2px;-webkit-text-stroke:0}#big .stars i{width:58px}#big .stars i:nth-child(2){width:72px;margin-top:-8px}#big .stars svg{stroke:#2a0f1f;stroke-width:1.6;overflow:visible;fill:#4a3f7d}#big .stars .on svg{animation:star .5s both cubic-bezier(.2,1.8,.4,1);fill:#ffc93d}#big .stars i:nth-child(1) svg{animation-delay:.35s}#big .stars i:nth-child(2) svg{animation-delay:.55s}#big .stars i:nth-child(3) svg{animation-delay:.75s}
 @keyframes star{0%{transform:scale(0) rotate(-60deg)}100%{transform:none}}
@@ -59,7 +62,7 @@ button:focus-visible{outline:4px solid var(--mint);outline-offset:2px}
 <div id="big"></div>
 <div id="foot"><div id="tip" class="off"></div></div>
 <div id="sheet" hidden></div>
-<div id="menu" hidden><div><h2>Fire Strike</h2><div id="grid"></div><button class="btn" id="resume">Play</button><button class="btn alt" id="snd"></button></div></div>
+<div id="menu" hidden><div><h2>Fire Strike</h2><div id="grid"></div><div id="angle"><label for="ang">Viewing angle</label><b id="angv"></b><button id="angr">Reset</button><input id="ang" type="range" min="0" max="90" step="1"></div><button class="btn" id="resume">Play</button><button class="btn alt" id="snd"></button></div></div>
 </div>
 <script src="three.min.js"></script>
 <script src="solid.js"></script>
