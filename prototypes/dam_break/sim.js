@@ -28,6 +28,7 @@ function make(L, seed = 1, on = () => {}) {
     if (ch === 'f') { S.guys.push({ x, y, vx: 0, vy: 0, r: .34, st: 'alive', touch: 0, near: 0, kind: 3, fly: true, hx: x, hy: y, a: 0, ph: R() * 9, id: S.guys.length }); S.left++; }
     if (ch === 'x' || ch === 'y') S.switches.push({ k: j * W + i, x, y, gate: ch.toUpperCase(), heat: 0, on: false }); if (ch === 'v') S.vents.push({ k: j * W + i, x, y, lit: 0, owe: 0, done: false });
     if (ch === 'n') { S.guys.push({ x, y: y + .1, vx: 0, vy: 0, r: .36, st: 'alive', touch: 0, near: 0, kind: S.guys.length % 3, a: S.rr(-.5, .5), ph: R() * 9, id: S.guys.length }); S.left++; }
+    if (ch === 'h') { S.guys.push({ x, y: y + .1, vx: 0, vy: 0, r: .36, st: 'alive', touch: 0, near: 0, kind: 4, walk: true, dir: R() < .5 ? -1 : 1, rest: R() * 2, stuck: 0, sees: 0, a: 0, ph: R() * 9, id: S.guys.length }); S.left++; }
     if (ch === 'o') S.rocks.push({ x: x + TL / 2, y: y + TL / 2, vx: 0, vy: 0, r: .62, turn: 0, hot: 0 });
     if (ch === 'm') S.kegs.push({ x, y: y + .12, r: .37, lit: 0, gone: false, vx: 0, vy: 0 });
   }
@@ -122,11 +123,19 @@ function hover(S, g, dt) {
   if (c > 2) { let mx = 0, my = 0; const gw = S.gw, cs = CFG.H; for (let j = Math.max(0, (g.y - 1.5) / cs + 6 | 0); j <= Math.min(S.gh - 1, (g.y + 1.5) / cs + 6 | 0); j++) for (let k = S.start[j * gw + Math.max(0, (g.x - 1.5) / cs + 1 | 0)], e = S.start[j * gw + Math.min(gw - 1, (g.x + 1.5) / cs + 1 | 0) + 1]; k < e; k++) { const i = S.sorted[k]; if (i >= S.n) continue; const dx = g.x - S.x[i], dy = g.y - S.y[i], d = dx * dx + dy * dy; if (d < 2.25 && d > .001) { mx += dx / d; my += dy / d; } } const l = Math.hypot(mx, my) || 1; tx = mx / l * 3.4; ty = my / l * 3 + 1.5; g.scared = S.t; if (Math.hypot(g.x - g.hx, g.y - g.hy) > 3.2) { tx += (g.hx - g.x) * 1.5; ty += (g.hy - g.y) * 1.5; } }
   g.vx += (Math.max(-3.4, Math.min(3.4, tx)) - g.vx) * Math.min(1, dt * 7); g.vy += (Math.max(-3.4, Math.min(3.4, ty)) - g.vy) * Math.min(1, dt * 7); body(S, g, dt, .2);
 }
+/* Walking monsters go up and down their floor. They turn at walls and edges, take a break now and then, and stand still while they see lava close by */
+function walk(S, g, dt) {
+  const i = Math.floor(g.x / TL), j = Math.floor(g.y / TL); g.sees = 0;
+  for (const d of [g.dir, -g.dir]) for (let n = 1; n < 4 && !g.sees; n++) { const k = j * S.W + i + d * n; if (i + d * n < 0 || i + d * n >= S.W || SOLID[S.map[k]]) break; if (S.cnt[k] > 1 || S.cnt[k + S.W] > 1) g.sees = d; }
+  if (g.sees || !g.floor || (g.rest -= dt) > 0) { g.stuck = 0; return; } if (g.rest < -4) { g.rest = S.rr(.5, 1.4); g.dir = S.R() < .4 ? -g.dir : g.dir; return; }
+  const ax = g.x + g.dir * (g.r + .1); if (hard(S, ax, g.y) || !hard(S, ax, g.y - g.r - .2)) { g.dir = -g.dir; g.rest = .25; return; }
+  g.stuck = Math.abs(g.vx) < .25 ? g.stuck + dt : 0; if (g.stuck > .5) { g.dir = -g.dir; g.stuck = 0; } g.vx += (g.dir * 1.05 - g.vx) * Math.min(1, dt * 12);
+}
 function things(S, dt) {
   for (const b of S.rocks) { const [c, ax, ay] = feel(S, b, b.r + .22), s = Math.min(1, c / 26); b.hot = s; b.vx += (ax - b.vx) * Math.min(1, s * 2.2 * dt); b.vy += (ay - b.vy) * Math.min(1, s * 1.2 * dt) - CFG.G * (1 - s * .35) * dt; b.heavy = true; const hit = body(S, b, dt, .12); if (hit > 2.5) S.on('thud', b, hit); if (b.floor) b.vx *= 1 - .25 * dt; b.turn -= b.vx * dt / b.r; if (Math.abs(b.vx) + Math.abs(b.vy) > .6) S.still = Math.min(S.still, .3); }
   for (const g of S.guys) { if (g.st === 'gone') continue; if (g.st === 'dead' && S.t - g.t0 > CFG.BURN) { g.st = 'gone'; S.on('gone', g); continue; } const [c, ax, ay] = feel(S, g, g.r + .16), s = Math.min(1, c / 14); g.hot = s; if (g.st === 'alive') { if (c >= 4) { g.touch += dt; if (g.touch > CFG.TOUCH) out(S, g); } else g.touch = Math.max(0, g.touch - dt); }
     if (g.fly && g.st === 'alive') { hover(S, g, dt); continue; }
-    const k = g.st === 'dead' ? 7 : 2.4; g.vx += (ax - g.vx) * Math.min(1, s * k * dt); g.vy += (ay - g.vy) * Math.min(1, s * k * .7 * dt) + ((g.st === 'dead' ? s * 1.1 : s * .4) - 1) * CFG.G * dt; body(S, g, dt, .15); if (g.floor && s < .3) g.vx *= Math.max(0, 1 - 6 * dt);
+    const k = g.st === 'dead' ? 7 : 2.4; g.vx += (ax - g.vx) * Math.min(1, s * k * dt); g.vy += (ay - g.vy) * Math.min(1, s * k * .7 * dt) + ((g.st === 'dead' ? s * 1.1 : s * .4) - 1) * CFG.G * dt; body(S, g, dt, .15); if (g.floor && s < .3) { g.vx *= Math.max(0, 1 - 6 * dt); if (g.walk && g.st === 'alive') walk(S, g, dt); }
     if (g.y < -1.2) { if (g.st === 'alive') out(S, g); g.st = 'gone'; } }
   const all = [...S.rocks, ...S.guys.filter(g => g.st === 'alive')]; for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) { const a = all[i], b = all[j]; let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy); const m = a.r + b.r; if (d >= m || !d) continue; dx /= d; dy /= d; const wa = a.heavy ? .1 : 1, wb = b.heavy ? .1 : 1, k = (m - d) / (wa + wb); a.x -= dx * k * wa; a.y -= dy * k * wa; b.x += dx * k * wb; b.y += dy * k * wb; const v = (b.vx - a.vx) * dx + (b.vy - a.vy) * dy; if (v < 0) { const f = v * 1.1 / (wa + wb); a.vx += dx * f * wa; a.vy += dy * f * wa; b.vx -= dx * f * wb; b.vy -= dy * f * wb; if (v < -3) { if (a.heavy && !b.heavy) out(S, b); if (b.heavy && !a.heavy) out(S, a); } } }
   for (const f of S.kegs) { if (f.gone) continue; f.vy -= CFG.G * dt; body(S, f, dt, 0); f.vx *= .9; if (f.y < -1) { f.gone = true; continue; } if (!f.lit && feel(S, f, f.r + .16)[0] >= 4) { f.lit = S.t; S.on('fuse', f); } if (f.lit) { S.still = 0; if (S.t - f.lit > .5) { f.gone = true; S.on('boom', f); blast(S, f.x, f.y, CFG.KEG, 15, true); } } }

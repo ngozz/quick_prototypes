@@ -5,6 +5,7 @@
    p planks, burn away when lava touches them      w water, turns lava to stone and is used up      f flying monster, flees upwards
    x y heat switches, X Y the gates they open, once lava has touched the switch      v vent, erupts when lava or a bomb wakes it
    Only in levels with small: true (11 and up), where a bomb breaks 2 to 4 tiles:  b is yellow, r red brick, 2 hits      s stone, 3 hits      t TNT block, breaks 3 x 3 tiles of anything but rock, set off by bombs, lava, burning wood and other TNT
+   h walking monster. From level 16 on the floor under every monster can be broken, all the way down to lava, so they can be dropped into it
    20 letters wide and 28 rows high fills a phone screen. Bigger levels are shown smaller. Run tools/check_levels.js after changing anything here. */
 (function (root) {
 const raw = String.raw, map = s => s.trim().split('\n').map(r => r.trim());
@@ -454,6 +455,156 @@ const LEVELS = [
     ##....................##
     ##....................##
     ##..n..n..v..n..n..n..##
+    ########################`) },
+  /* From here on lava can be anywhere, and monsters can fall into it */
+  { name: 'Trap doors', m: 15, small: true, tip: 'Break the floor and let them fall', map: map(raw`
+    ....................
+    ##................##
+    ##..n.n..##..n.n..##
+    ##ggggggg##bbbtbbb##
+    ##.......##.......##
+    ##.......##.......##
+    ##~~~~~~~##~~~~~~~##
+    ##~~~~~~~##~~~~~~~##
+    ##bbbbbbb##bbbbbbb##
+    ##.......##.......##
+    ##.......##.......##
+    ##..n.n..##..n.n..##
+    ##ccccccc##rrrtrrr##
+    ##.......##.......##
+    ##.......##.......##
+    ##~~~~~~~##~~~~~~~##
+    ##~~~~~~~##~~~~~~~##
+    ##bbbbbbb##bbbbbbb##
+    ##................##
+    ##................##
+    ##..n.n......n.n..##
+    ##bbbtbbbbbbbbtbbb##
+    ##................##
+    ##................##
+    ##~~~~~~~~~~~~~~~~##
+    ##~~~~~~~~~~~~~~~~##
+    ####################
+    ####################`) },
+  { name: 'Patrol', m: 15, small: true, tip: 'This one walks. Watch your timing', map: map(raw`
+    ....................
+    ##................##
+    ##...h.....h......##
+    ##bbbbbbbttbbbbbbb##
+    ##................##
+    ##................##
+    ##~~~~~~~~~~~~~~~~##
+    ##~~~~~~~~~~~~~~~~##
+    ##bbbbbbbbbbbbbbbb##
+    ##................##
+    ##................##
+    ##..h..n....n..h..##
+    ##cccccccbbccccccc##
+    ##................##
+    ##................##
+    ##~~~~rr....rr~~~~##
+    ##~~~~rt.hh.tr~~~~##
+    ##rrrrrrbbbbrrrrrr##
+    ##................##
+    ##................##
+    ##..h..........h..##
+    ##bbbbbbbttbbbbbbb##
+    ##................##
+    ##................##
+    ##~~~~~~~~~~~~~~~~##
+    ##~~~~~~~~~~~~~~~~##
+    ####################
+    ####################`) },
+  { name: 'Hourglass', m: 15, small: true, tip: 'Drop them in, or pour it out', map: map(raw`
+    ....................
+    ##................##
+    ##..n.n..h...n.n..##
+    ##cccccbbbbbbccccc##
+    ##................##
+    ##................##
+    ##................##
+    ##~~~~~~~~~~~~~~~~##
+    ##\~~~~~~~~~~~~~~/##
+    ###\~~~~~~~~~~~~/###
+    ####\~~~~~~~~~~/####
+    #####\~~~~~~~~/#####
+    ######\~~~~~~/######
+    #######\~~~~/#######
+    ########rrrr########
+    ########bbbb########
+    ##................##
+    ##................##
+    ##................##
+    ##.n..h.....h..n..##
+    ##bbbbbbbbbbbbbbbb##
+    ##................##
+    ##................##
+    ##................##
+    ##..n.n..h...n.n..##
+    ##bbbtbbbbbbbbtbbb##
+    ##................##
+    ##................##
+    ##~~~~~~~~~~~~~~~~##
+    ##~~~~~~~~~~~~~~~~##
+    ####################`) },
+  { name: 'Bonfire', m: 15, small: true, tip: 'Set the floor on fire', map: map(raw`
+    ....................
+    ##................##
+    ##.n.n..#pp#.n.n..##
+    ##ppppppppppbbtbbb##
+    ##......#pp#......##
+    ##......#pp#......##
+    ##~~~~~~#pp#~~~~~~##
+    ##~~~~~~#pp#~~~~~~##
+    ##rrrrrr#pp#bbbbbb##
+    ##......#pp.......##
+    ##......#pp.......##
+    ##..n.n.#pp.n.h.n.##
+    ##ppppppppppcccccc##
+    ##................##
+    ##................##
+    ##~~~~~~~~~~~~~~~~##
+    ##~~~~~~~~~~~~~~~~##
+    ##bbbbbbbbbrrrrrrr##
+    ##................##
+    ##................##
+    ##..n.h......h.n..##
+    ##bbbbbbbbbbbbbbbb##
+    ##................##
+    ##................##
+    ##~~~~~~~~~~~~~~~~##
+    ##~~~~~~~~~~~~~~~~##
+    ####################
+    ####################`) },
+  { name: 'Inferno', m: 15, small: true, tip: 'Lava everywhere. Good luck!', map: map(raw`
+    ........................
+    ##....................##
+    ##..n.n..##..h....n.n.##
+    ##ggggggg##bbtbbbccccc##
+    ##.......##...........##
+    ##.......##...........##
+    ##~~~~~~~##~~~~~~~~~~~##
+    ##~~~~~~~##~~~~~~~~~~~##
+    ##rrrrrrr##bbbbbbbbbbb##
+    ##.......##..../\.....##
+    ##.......##....##..f..##
+    ##..n.h..##.nn.##.h.n.##
+    ##bbbbbbb##bbbb##ccccc##
+    ##.......##....##.....##
+    ##.......##....##.....##
+    ##~~~~~~~##~~~~##.....##
+    ##~~~~~~~##~~~~##.....##
+    ##bbbbbbb##bbbb##.....##
+    ##.............ss.....##
+    ##.............st.....##
+    ##.............ss.n.n.##
+    ##..n.h.n..n...ssccccc##
+    ##bbbbbtbbbccccbb.....##
+    ##....................##
+    ##....................##
+    ##....................##
+    ##~~~~~~~~~~~~~~~~~~~~##
+    ##~~~~~~~~~~~~~~~~~~~~##
     ########################`) },
 ];
 for (const L of LEVELS) for (const r of L.map) if (r.length !== L.map[0].length) throw Error(`${L.name}: "${r}" is ${r.length} letters`);
