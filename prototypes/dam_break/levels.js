@@ -4,6 +4,7 @@
    m powder keg, blows up when lava touches it      m: bombs
    p planks, burn away when lava touches them      w water, turns lava to stone and is used up      f flying monster, flees upwards
    x y heat switches, X Y the gates they open, once lava has touched the switch      v vent, erupts when lava or a bomb wakes it
+   Only in levels with small: true (11 and up), where a bomb breaks 2 to 4 tiles:  b is yellow, r red brick, 2 hits      s stone, 3 hits      t TNT block, breaks 3 x 3 tiles of anything but rock, set off by bombs, lava, burning wood and other TNT
    20 letters wide and 28 rows high fills a phone screen. Bigger levels are shown smaller. Run tools/check_levels.js after changing anything here. */
 (function (root) {
 const raw = String.raw, map = s => s.trim().split('\n').map(r => r.trim());
@@ -303,6 +304,156 @@ const LEVELS = [
     ##....................##
     ##....................##
     ##..n..n..n..n..n..n..##
+    ########################`) },
+  /* From here on: small bombs, brick and stone that take more hits, TNT blocks. Every room has more than one way in. Run tools/check_small.js after changing these */
+  { name: 'Red brick', m: 15, small: true, tip: 'Red brick takes two bombs. Is there a cheaper way?', map: map(raw`
+    ....................
+    ##................##
+    ##~~~~~~~##~~~~~~~##
+    ##~~~~~~~##~~~~~~~##
+    ##~~~~~~~##~~~~~~~##
+    ##~~~~~~~##~~~~~~~##
+    ##~~~~~~~##~~~~~~~##
+    ##bbbbbbb##rrrrrrr##
+    ##bbbbbbb##rrrrrrr##
+    ##.......bb.......##
+    ##.......bb.......##
+    ##.......bb.......##
+    ##.n..n..bb..n..n.##
+    ####bbbb####rrrr####
+    ####bbbb####rrrr####
+    ##.......bb.......##
+    ##.......bb.......##
+    ##.......bb.......##
+    ##..n..n.bb.n..n..##
+    ##rrrrrr####bbbbbb##
+    ##rrrrrr####bbbbbb##
+    ##................##
+    ##................##
+    ##................##
+    ##................##
+    ##.n..n..nn..n..n.##
+    ####################
+    ####################`) },
+  { name: 'TNT', m: 15, small: true, tip: 'One bomb on TNT breaks everything around it', map: map(raw`
+    ....................
+    ##................##
+    ##~~~~~~~~~~~~~~~~##
+    ##~~~~~~~~~~~~~~~~##
+    ##~~~~~~~~~~~~~~~~##
+    ##~~~~~~~~~~~~~~~~##
+    ##~~~~~~~~~~~~~~~~##
+    ##rrrrrrr##rrrrrrr##
+    ##rrrtrrr##rrrrrrr##
+    ##.......##.......##
+    ##.......##.......##
+    ##.......rr.......##
+    ##.n..n..rr..n..n.##
+    ####rrrr####bbtbbb##
+    ####rtrr####bbbbbb##
+    ##......rrrr......##
+    ##......rrtr......##
+    ##......rrrr......##
+    ##..n.n.rrrr.n.n..##
+    ##rrrr########rrrr##
+    ##rrtr########rtrr##
+    ##....##....##....##
+    ##....##....##....##
+    ##....bb....rr....##
+    ##....bb....rr....##
+    ##.n.nbb.nn.rrn.n.##
+    ####################
+    ####################`) },
+  { name: 'Stone', m: 15, small: true, tip: 'Stone takes three bombs. Look for TNT', map: map(raw`
+    ....................
+    ##................##
+    ##~~~~~~~##~~~~~~~##
+    ##~~~~~~~##~~~~~~~##
+    ##~~~~~~~##~~~~~~~##
+    ##~~~~~~~##~~~~~~~##
+    ##ssss########rrrr##
+    ##stss########rrrr##
+    ##....ss~~~~ss....##
+    ##....ts~~~~ss....##
+    ##....ss~~~~ss....##
+    ##.nn.ss~~~~ss.nn.##
+    ##bbbb##ssss##rrrr##
+    ##bbbb##stss##rrrr##
+    ##....ss....ss....##
+    ##....ss....st....##
+    ##....ss....ss....##
+    ##.nn.ss.nn.ss.nn.##
+    ##rrrr##bbbb##bbbb##
+    ##rrrr##bbbb##bbbb##
+    ##................##
+    ##................##
+    ##................##
+    ##.n..n..nn..n..n.##
+    ####################
+    ####################`) },
+  { name: 'Long fuse', m: 15, small: true, tip: 'Burning wood sets off TNT too', map: map(raw`
+    ....................
+    ##................##
+    ##~~~~~~~##~~~~~~~##
+    ##~~~~~~~##~~~~~~~##
+    ##~~~~~~~##~~~~~~~##
+    ##~~~~~~~##~~~~~~~##
+    ##~~~~~~~##~~~~~~~##
+    ##rrrrrrr##sssssss##
+    ##rrrrrrr##ssstsss##
+    ##.......##...p...##
+    ##.......ppppppp..##
+    ##.......##.......##
+    ##.n..n..##..n..n.##
+    ####cccc####ssss####
+    ####cccc####tsss####
+    ##.......##.p.....##
+    ##.......##.p.....##
+    ##.......pppp.....##
+    ##.n..n..##..n..n.##
+    ###ssss######ssss###
+    ###stss######ssss###
+    ##........ss......##
+    ##........ss......##
+    ##........ts......##
+    ##........ss......##
+    ##.n.n.n..ss.n.n..##
+    ####################
+    ####################`) },
+  { name: 'The vault', m: 15, small: true, tip: 'Everything together. Good luck!', map: map(raw`
+    ........................
+    ##....................##
+    ##~~~~~~~~##~~~~~~~~~~##
+    ##~~~~~~~~##~~~~~~~~~~##
+    ##~~~~~~~~##~~~~~~~~~~##
+    ##~~~~~~~~##~~~~~~~~~~##
+    ##~~~~~~~~##~~~~~~~~~~##
+    ##rrrrrrrr##ssssssssss##
+    ##rrrrrrrr##sssssstsss##
+    ##........##..........##
+    ##........##..........##
+    ##....f...ss......f...##
+    ##........ss..........##
+    ##.n...n..ss..n.n..n..##
+    ###rrrr######XXXXXX#####
+    ###rrrr######XXXXXX#####
+    ##........##..........##
+    ##........##..........##
+    ##........ts..........##
+    ##wwww....ss..........##
+    ##wwwww.n.ss.n..n..n..##
+    #####ssssx#####ssss#####
+    #####stss######stss#####
+    ##........ss..........##
+    ##........ss..........##
+    ##........ts..........##
+    ##..n..n..ss...n.v.n..##
+    ##rrrrrr########rrrr####
+    ##rrrrrr########rtrr####
+    ##....................##
+    ##....................##
+    ##....................##
+    ##..n..n..v..n..n..n..##
     ########################`) },
 ];
 for (const L of LEVELS) for (const r of L.map) if (r.length !== L.map[0].length) throw Error(`${L.name}: "${r}" is ${r.length} letters`);

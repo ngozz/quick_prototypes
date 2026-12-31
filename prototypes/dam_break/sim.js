@@ -10,20 +10,21 @@ const CFG = {
   RHO: 3, K: 520, KN: 1150, THICK: .055,  // rest density, the two pressures, how much particles drag each other along
   SPACE: .172, VMAX: 11,                 // how close particles start, top speed
   BOMB: 1.05, KEG: 1.95,                 // reach of a thrown bomb and of a powder keg
+  SMALL: .5, FUSE: .45, CHAIN: .13,      // levels with small: true: reach of a bomb, seconds until a TNT block goes off, and when another one set it off
   WOOD: 1.15, CREEP: .32,                // seconds a plank burns, and until it sets the next one on fire
   CHILL: 4,                              // how much lava one tile of water turns to stone, and itself with it
   VENT: 3.6, POUR: 78,                   // seconds a vent erupts, lava per second
   FLY: .3, TOUCH: .1, BURN: .75,                     // seconds a bomb is in the air, seconds in lava that kill a monster, seconds it burns before it is gone
 };
-/* What fills a whole tile. p planks, k lava turned to stone, x y heat switches, X Y the gates they open, v a vent */
-const SOLID = { '#': 1, b: 1, c: 1, g: 1, p: 1, k: 1, x: 1, y: 1, X: 1, Y: 1, v: 1 }, SOFT = 'bcgpk', MAX = 2600, TL = CFG.TILE;
+/* What fills a whole tile. p planks, k lava turned to stone, x y heat switches, X Y the gates they open, v a vent, r red brick, s stone, t a TNT block */
+const SOLID = { '#': 1, b: 1, r: 1, s: 1, t: 1, c: 1, g: 1, p: 1, k: 1, x: 1, y: 1, X: 1, Y: 1, v: 1 }, SOFT = 'bcgpkrst', TOUGH = { r: 2, s: 3 }, MAX = 2600, TL = CFG.TILE;
 
 function make(L, seed = 1, on = () => {}) {
   let sd = seed * 7919 + 13; const R = () => (sd = (sd * 1664525 + 1013904223) >>> 0) / 4294967296;
   const rows = L.map, H = rows.length, W = rows[0].length, S = { L, on, R, rr: (a, b) => a + R() * (b - a), t: 0, W, H, w: W * TL, h: H * TL, map: [], bombs: L.m, used: 0, n: 0,
-    x: new Float32Array(MAX), y: new Float32Array(MAX), px: new Float32Array(MAX), py: new Float32Array(MAX), vx: new Float32Array(MAX), vy: new Float32Array(MAX), calm: new Float32Array(MAX), heat: new Float32Array(MAX).fill(.3), seed: new Float32Array(MAX), guys: [], rocks: [], kegs: [], switches: [], vents: [], burning: new Map(), chill: new Uint8Array(W * H), cold: new Float32Array(W * H).fill(-99), cnt: new Uint16Array(W * H), drip: 0, groups: [], group: new Int16Array(W * H).fill(-1), throws: [], late: [], left: 0, still: 0, fast: 0, last: false };
+    x: new Float32Array(MAX), y: new Float32Array(MAX), px: new Float32Array(MAX), py: new Float32Array(MAX), vx: new Float32Array(MAX), vy: new Float32Array(MAX), calm: new Float32Array(MAX), heat: new Float32Array(MAX).fill(.3), seed: new Float32Array(MAX), guys: [], rocks: [], kegs: [], switches: [], vents: [], burning: new Map(), chill: new Uint8Array(W * H), cold: new Float32Array(W * H).fill(-99), cnt: new Uint16Array(W * H), drip: 0, groups: [], group: new Int16Array(W * H).fill(-1), hp: new Uint8Array(W * H).fill(1), fuses: new Map(), throws: [], late: [], left: 0, still: 0, fast: 0, last: false };
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {                        // j counts up from the ground
-    const ch = rows[H - 1 - j][i], x = (i + .5) * TL, y = (j + .5) * TL; S.map.push(SOLID[ch] || ch === '/' || ch === '\\' || ch === 'w' ? ch : '');
+    const ch = rows[H - 1 - j][i], x = (i + .5) * TL, y = (j + .5) * TL; S.map.push(SOLID[ch] || ch === '/' || ch === '\\' || ch === 'w' ? ch : ''); if (TOUGH[ch]) S.hp[j * W + i] = TOUGH[ch];
     if (ch === 'f') { S.guys.push({ x, y, vx: 0, vy: 0, r: .34, st: 'alive', touch: 0, near: 0, kind: 3, fly: true, hx: x, hy: y, a: 0, ph: R() * 9, id: S.guys.length }); S.left++; }
     if (ch === 'x' || ch === 'y') S.switches.push({ k: j * W + i, x, y, gate: ch.toUpperCase(), heat: 0, on: false }); if (ch === 'v') S.vents.push({ k: j * W + i, x, y, lit: 0, owe: 0, done: false });
     if (ch === 'n') { S.guys.push({ x, y: y + .1, vx: 0, vy: 0, r: .36, st: 'alive', touch: 0, near: 0, kind: S.guys.length % 3, a: S.rr(-.5, .5), ph: R() * 9, id: S.guys.length }); S.left++; }
@@ -55,14 +56,23 @@ function breakTile(S, k, vx = 0, vy = 0) {
   const t = S.map[k]; if (!t || !SOFT.includes(t)) return false; const g = S.group[k] >= 0 ? S.groups[S.group[k]] : null;
   S.changed = true; const one = c => { S.map[c] = ''; S.on('tile', c, t, vx, vy); }; if (!g) one(k); else if (!g.gone) { g.gone = true; g.tiles.forEach(one); S.on('burst', g); } S.still = 0; return true;
 }
-function blast(S, x, y, r, pow, hurt) {
+/* One hit. Red brick takes two, stone three, TNT breaks both at once. A TNT block that is hit goes off a moment later */
+function hitTile(S, k, vx, vy, all) {
+  const t = S.map[k]; if (t === 't') { light(S, k, all ? CFG.CHAIN : CFG.FUSE * .4); return true; } if (all || !TOUGH[t] || S.hp[k] < 2) return breakTile(S, k, vx, vy);
+  S.hp[k]--; S.still = 0; S.on('crack', k, t, S.hp[k]); return true;
+}
+function light(S, k, wait) { if (S.fuses.has(k)) return; S.fuses.set(k, S.t + wait); S.still = 0; S.on('fuse', k); }
+/* box: how many tiles to each side it reaches, instead of a circle. Only TNT blocks do that */
+function blast(S, x, y, r, pow, hurt, box = 0) {
   let hit = 0; const n = Math.ceil(r / TL) + 1, ci = Math.floor(x / TL), cj = Math.floor(y / TL);
-  for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) if (i >= 0 && j >= 0 && i < S.W && j < S.H) { const dx = (i + .5) * TL - x, dy = (j + .5) * TL - y, d = Math.hypot(dx, dy); if (d < r && breakTile(S, j * S.W + i, dx / (d || 1) * pow * .6, dy / (d || 1) * pow * .6)) hit++; }
+  for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) if (i >= 0 && j >= 0 && i < S.W && j < S.H) { const dx = (i + .5) * TL - x, dy = (j + .5) * TL - y, d = Math.hypot(dx, dy); if ((box ? Math.max(Math.abs(dx), Math.abs(dy)) < (box + .5) * TL : d < r) && hitTile(S, j * S.W + i, dx / (d || 1) * pow * .6, dy / (d || 1) * pow * .6, box > 0)) hit++; }
   const push = (b, k) => { const dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy) || .01, f = Math.max(0, 1 - d / (r * 1.6)) * pow * k; b.vx += dx / d * f; b.vy += dy / d * f + f * .3; return d; };
   for (let i = 0; i < S.n; i++) { const dx = S.x[i] - x, dy = S.y[i] - y, d2 = dx * dx + dy * dy; if (d2 < r * r * 2.5) { const d = Math.sqrt(d2) || .01, f = (1 - d / (r * 1.6)) * pow; S.vx[i] += dx / d * f; S.vy[i] += dy / d * f; } }
   for (const b of S.rocks) push(b, .5); for (const g of S.guys) if (g.st !== 'gone') { const d = push(g, .6); if (hurt && d < r + .2) out(S, g); }
   for (const f of S.kegs) if (!f.gone && !f.lit && Math.hypot(f.x - x, f.y - y) < r + .3) f.lit = S.t - .3; for (const v of S.vents) if (!v.lit && Math.hypot(v.x - x, v.y - y) < r + .3) wake(S, v); return hit;
 }
+/* Would a small bomb here break or crack anything? */
+const reaches = (S, x, y) => { for (let j = Math.floor(y / TL) - 1; j <= Math.floor(y / TL) + 1; j++) for (let i = Math.floor(x / TL) - 1; i <= Math.floor(x / TL) + 1; i++) if (i >= 0 && j >= 0 && i < S.W && j < S.H && SOFT.includes(S.map[j * S.W + i] || '-') && Math.hypot((i + .5) * TL - x, (j + .5) * TL - y) < CFG.SMALL) return true; return false; };
 const breakable = (S, x, y) => { let best = null, bd = .75; for (let j = Math.floor(y / TL) - 2; j <= Math.floor(y / TL) + 2; j++) for (let i = Math.floor(x / TL) - 2; i <= Math.floor(x / TL) + 2; i++) if (i >= 0 && j >= 0 && i < S.W && j < S.H && SOFT.includes(S.map[j * S.W + i] || '-')) { const d = Math.hypot((i + .5) * TL - x, (j + .5) * TL - y); if (d < bd) { bd = d; best = { x: (i + .5) * TL, y: (j + .5) * TL }; } } return best; };
 function throwAt(S, x, y, extra) { if (S.bombs < 1) return false; S.bombs--; S.used++; S.throws.push({ x, y, t: CFG.FLY, ...extra }); S.still = 0; return true; }
 function out(S, g) { if (g.st !== 'alive') return; g.st = 'dead'; g.t0 = S.t; S.left--; S.still = 0; S.on('out', g); }
@@ -98,7 +108,7 @@ function body(S, b, dt, bounce) {
   const touch = (cx, cy) => { let dx = b.x - cx, dy = b.y - cy, d = Math.hypot(dx, dy); if (d >= r) return; if (d < 1e-5) { dx = 0; dy = 1; d = 1; } dx /= d; dy /= d; b.x = cx + dx * r; b.y = cy + dy * r; const v = b.vx * dx + b.vy * dy; if (v < 0) { hit = Math.max(hit, -v); b.vx -= dx * v * (1 + bounce); b.vy -= dy * v * (1 + bounce); } if (dy > .5) b.floor = true; };
   for (let j = Math.floor((b.y - r) / TL); j <= Math.floor((b.y + r) / TL); j++) for (let i = Math.floor((b.x - r) / TL); i <= Math.floor((b.x + r) / TL); i++) {
     if (j < 0 || j >= S.H) continue; const t = i < 0 || i >= S.W ? '#' : S.map[j * S.W + i]; if (!t || t === 'w') continue; const x0 = i * TL, y0 = j * TL;
-    if (SOLID[t]) { const cx = Math.max(x0, Math.min(x0 + TL, b.x)), cy = Math.max(y0, Math.min(y0 + TL, b.y)), d = Math.hypot(b.x - cx, b.y - cy), sp = Math.hypot(b.vx, b.vy); if (d < r && b.heavy && SOFT.includes(t) && sp > (t === 'b' || t === 'k' ? 5.5 : 1.8) && (b.x - cx) * b.vx + (b.y - cy) * b.vy < 0) { S.on('smash', b, sp); breakTile(S, j * S.W + i, b.vx * .6, b.vy * .6); b.vx *= .8; b.vy *= .8; continue; } touch(cx, cy); }
+    if (SOLID[t]) { const cx = Math.max(x0, Math.min(x0 + TL, b.x)), cy = Math.max(y0, Math.min(y0 + TL, b.y)), d = Math.hypot(b.x - cx, b.y - cy), sp = Math.hypot(b.vx, b.vy); if (d < r && b.heavy && SOFT.includes(t) && sp > ('bkrst'.includes(t) ? 5.5 : 1.8) && (b.x - cx) * b.vx + (b.y - cy) * b.vy < 0) { S.on('smash', b, sp); hitTile(S, j * S.W + i, b.vx * .6, b.vy * .6); if (!S.map[j * S.W + i]) { b.vx *= .8; b.vy *= .8; continue; } } touch(cx, cy); }
     else { const s = t === '/' ? 1 : -1, ax = x0, ay = t === '/' ? y0 : y0 + TL, u = Math.max(0, Math.min(1, ((b.x - ax) + (b.y - ay) * s) / (2 * TL))); touch(ax + u * TL, ay + u * TL * s); } }
   return hit;
 }
@@ -133,7 +143,10 @@ function special(S, dt) {
   let hit = false; cnt.fill(0); for (let i = S.n; i--;) { const k = Math.floor(S.y[i] / TL) * W + Math.floor(S.x[i] / TL), t = k >= 0 && k < W * H ? map[k] : ''; if (t === 'w' || t === 'k') { const n = --S.n; if (t === 'w' && ++S.chill[k] >= CFG.CHILL) { map[k] = 'k'; S.cold[k] = S.t; S.chill[k] = 0; hit = true; S.still = 0; S.on('chill', k); } for (const a of [S.x, S.y, S.vx, S.vy, S.calm, S.heat, S.seed]) a[i] = a[n]; continue; } if (k >= 0 && k < W * H) cnt[k]++; } if (hit) S.changed = true;
   if ((S.drip -= dt) <= 0) { S.drip = .06; for (let k = W; k < W * H; k++) if (map[k] === 'w') { let to = !map[k - W] ? k - W : k % W && !map[k - 1] && !map[k - W - 1] ? k - W - 1 : k % W < W - 1 && !map[k + 1] && !map[k - W + 1] ? k - W + 1 : -1; if (to >= 0) { map[to] = 'w'; S.chill[to] = S.chill[k]; S.chill[k] = 0; clear(S, k); S.still = Math.min(S.still, .5); } } for (let k = 0; k < W; k++) if (map[k] === 'w') clear(S, k); }      // water with nothing below it falls
   for (let k = 0; k < W * H; k++) if (map[k] === 'p' && !S.burning.has(k) && near(k) > 2) { S.burning.set(k, S.t); S.on('catch', k); }
-  for (const [k, t0] of S.burning) { if (map[k] !== 'p') { S.burning.delete(k); continue; } const a = S.t - t0; S.still = 0; if (a > CFG.CREEP) for (const d of [k % W ? k - 1 : -1, k % W < W - 1 ? k + 1 : -1, k - W, k + W]) if (map[d] === 'p' && !S.burning.has(d)) { S.burning.set(d, S.t); S.on('catch', d); } if (a > CFG.WOOD) { S.burning.delete(k); clear(S, k); S.on('burnt', k); } }
+  for (const [k, t0] of S.burning) { if (map[k] !== 'p') { S.burning.delete(k); continue; } const a = S.t - t0; S.still = 0; if (a > CFG.CREEP) for (const d of [k % W ? k - 1 : -1, k % W < W - 1 ? k + 1 : -1, k - W, k + W]) if (map[d] === 'p' && !S.burning.has(d)) { S.burning.set(d, S.t); S.on('catch', d); } else if (map[d] === 't') light(S, d, CFG.CHAIN); if (a > CFG.WOOD) { S.burning.delete(k); clear(S, k); S.on('burnt', k); } }
+  // TNT blocks: lava, fire, bombs and other TNT set them off. They break three by three tiles, whatever it is, but not rock
+  for (let k = 0; k < W * H; k++) if (map[k] === 't' && !S.fuses.has(k) && near(k) > 2) light(S, k, CFG.FUSE);
+  for (const [k, t] of S.fuses) { if (map[k] !== 't') { S.fuses.delete(k); continue; } S.still = 0; if (S.t < t) continue; S.fuses.delete(k); clear(S, k); const x = (k % W + .5) * TL, y = (Math.floor(k / W) + .5) * TL; S.on('tnt', { x, y }); blast(S, x, y, TL * 1.6, 9, true, 1); }
   for (const s of S.switches) if (!s.on) { s.heat = Math.max(0, Math.min(1, s.heat + (near(s.k) > 2 ? dt * 3 : -dt))); if (s.heat >= 1) { s.on = true; S.still = 0; S.on('switch', s); const l = []; map.forEach((t, k) => { if (t === s.gate) l.push(k); }); l.sort((a, b) => a % W - b % W || b - a); l.forEach((k, i) => later(S, .35 + i * .045, () => { if (map[k] !== s.gate) return; clear(S, k); S.still = 0; S.on('gate', k, s.gate, i); })); } }
   for (const v of S.vents) { if (v.done) continue; if (!v.lit) { if (near(v.k) > 2) wake(S, v); continue; } const a = S.t - v.lit; S.still = 0; if (a < .7) continue; if (a > .7 + CFG.VENT) { v.done = true; S.on('spent', v); continue; } if (SOLID[map[v.k + W]]) continue; v.owe += dt * CFG.POUR * Math.min(1, (.9 + CFG.VENT - a) * 2);
     for (; v.owe >= 1 && S.n < MAX; v.owe--) { const i = S.n++; S.x[i] = v.x + S.rr(-.16, .16); S.y[i] = v.y + TL * S.rr(.56, .8); S.vx[i] = S.rr(-1.3, 1.3); S.vy[i] = S.rr(6, 9.5); S.heat[i] = 1; S.calm[i] = 0; S.seed[i] = S.R(); } }
@@ -143,7 +156,7 @@ function special(S, dt) {
 function step(S, dt = 1 / 60) {
   if (!(dt > 1e-4)) return;                                                         // the first frame can take no time at all, and speed is distance divided by time
   S.t += dt; S.still += dt;
-  for (const a of S.throws) if ((a.t -= dt) <= 0) { if (a.at && a.at.st === 'alive') { a.x = a.at.x; a.y = a.at.y; } S.on('land', a); blast(S, a.x, a.y, CFG.BOMB, 5, false); for (const g of S.guys) if (g.fly && Math.hypot(g.x - a.x, g.y - a.y) < 1) out(S, g); S.still = 0; } S.throws = S.throws.filter(a => a.t > 0);      // a bomb also gets flying monsters right next to it
+  for (const a of S.throws) if ((a.t -= dt) <= 0) { if (a.at && a.at.st === 'alive') { a.x = a.at.x; a.y = a.at.y; } S.on('land', a); blast(S, a.x, a.y, S.L.small && !a.bonus ? CFG.SMALL : CFG.BOMB, 5, false); for (const g of S.guys) if (g.fly && Math.hypot(g.x - a.x, g.y - a.y) < 1) out(S, g); S.still = 0; } S.throws = S.throws.filter(a => a.t > 0);      // a bomb also gets flying monsters right next to it
   const sub = Math.max(1, Math.ceil(dt / .0085)); for (let k = 0; k < sub; k++) { flow(S, dt / sub); things(S, dt / sub); }
   special(S, dt); if (S.changed) sense(S); for (const g of S.groups) g.load = 0; let fast = 0; for (let i = 0; i < S.n; i++) { const f = S.feel[Math.max(0, Math.min(S.H - 1, S.y[i] / TL | 0)) * S.W + (S.x[i] / TL | 0)]; if (f) for (const g of f) g.load++; if (S.vx[i] * S.vx[i] + S.vy[i] * S.vy[i] > 1.7) fast++; } S.fast = S.n ? fast / S.n : 0;
   for (const g of S.groups) if (!g.gone) { const u = g.load / g.need; if (u > 1) { const was = g.dmg; g.dmg += dt * Math.min(1.8, .75 + (u - 1) * 1.1); S.still = 0; if (Math.floor(was * 3) !== Math.floor(g.dmg * 3)) S.on('crackle', g); if (g.dmg > 1) breakTile(S, g.tiles[0], 0, 0); } }
@@ -152,6 +165,6 @@ function step(S, dt = 1 / 60) {
 }
 /* Can anything still happen without another bomb? Slow settling does not count */
 const busy = S => S.throws.length > 0 || S.still < 1.3;
-root.Dam = { CFG, SOLID, SOFT, make, step, busy, throwAt, blast, breakTile, breakable };
+root.Dam = { CFG, SOLID, SOFT, make, step, busy, throwAt, blast, breakTile, breakable, reaches, light };
 if (typeof module !== 'undefined' && module.exports) module.exports = root.Dam;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

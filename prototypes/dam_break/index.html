@@ -17,14 +17,14 @@ button:focus-visible{outline:4px solid var(--mint);outline-offset:2px}
 #hud button{pointer-events:auto;width:46px;height:46px;border-radius:14px;background:var(--panel);border:2px solid var(--line);display:inline-grid;place-items:center}
 #hud button svg{width:21px;fill:var(--text)}
 #hud button:active{transform:translateY(2px)}
-#lv{text-align:center;font:400 20px/1.1 'Lilita One',Fredoka,sans-serif}#lv small{display:block;font:500 14px/1.2 Fredoka,sans-serif;color:var(--soft)}
-#nin{justify-self:end;background:var(--panel);border:2px solid var(--line);border-radius:14px;height:46px;padding:0 14px 0 10px;display:flex;align-items:center;gap:8px;font:400 23px/1 'Lilita One',sans-serif;color:#b6f77c}
-#nin svg{width:26px}#nin.bump{animation:bump .25s}
+#lv{font:500 15px/1.2 Fredoka,sans-serif;color:var(--soft)}
+#mt,#nin{background:var(--panel);border:2px solid var(--line);border-radius:14px;height:46px;padding:0 14px 0 10px;display:flex;align-items:center;gap:8px;font:400 23px/1 'Lilita One',sans-serif;color:#b6f77c}
+#mt{justify-self:center;color:#ffd35c;font-size:27px;padding:0 18px 0 12px}#nin{justify-self:end}
+#mt svg{width:29px}#nin svg{width:26px}#mt.bump,#nin.bump{animation:bump .25s}
 @keyframes bump{40%{transform:scale(1.22)}}
-#foot{position:absolute;left:0;right:0;bottom:0;padding:0 14px calc(16px + env(safe-area-inset-bottom));display:grid;justify-items:center;gap:10px;pointer-events:none;text-align:center}
+#foot{position:absolute;left:0;right:0;bottom:0;padding:0 14px calc(11px + env(safe-area-inset-bottom));display:grid;justify-items:center;gap:10px;pointer-events:none;text-align:center}
 #tip{position:absolute;top:calc(68px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 28px);text-align:center;pointer-events:none;background:var(--panel);border-radius:14px;padding:8px 16px;font-size:17px;text-wrap:balance;transition:opacity .3s}#tip.off{opacity:0}
-#mt{display:flex;gap:5px;height:50px;align-items:flex-end}#mt i{width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 34% 30%,#8292b5 0 14%,#2b3350 34%,#161b30);border:2px solid #55668f;position:relative;transition:transform .3s,opacity .3s}#mt i::before{content:'';position:absolute;width:5px;height:10px;background:#ffb52e;border-radius:3px;right:1px;top:-8px;rotate:32deg}
-#mt i.no{opacity:.2;transform:translateY(8px) scale(.85)}
+#mt.low{color:#ff8d6b;border-color:#ff5a3c}
 #big{position:absolute;left:0;right:0;top:15%;text-align:center;pointer-events:none;font:400 clamp(44px,13cqw,76px)/.95 'Lilita One',sans-serif;color:var(--sun);-webkit-text-stroke:10px #2c0a2e;paint-order:stroke fill;opacity:0}
 #big small{display:block;font-size:.42em;line-height:1.3;color:var(--text)}
 #big.go{animation:big .6s both cubic-bezier(.2,1.6,.4,1)}#big.lose{color:var(--mint)}
@@ -38,18 +38,18 @@ button:focus-visible{outline:4px solid var(--mint);outline-offset:2px}
 #grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:4px}
 #grid button{height:58px;border-radius:15px;background:#4a2c8c;font:400 23px/1 'Lilita One',sans-serif}
 #grid .done{background:#17795c}#grid .cur{outline:3px solid var(--sun)}
-@media (prefers-reduced-motion:reduce){#big,#nin{animation-duration:.01s!important}}
+@media (prefers-reduced-motion:reduce){#big,#mt,#nin{animation-duration:.01s!important}}
 </style></head><body>
 <div id="stage"><canvas id="c" aria-label="Game view. Tap bricks and cracked walls to throw a bomb."></canvas>
 <div id="hud">
  <span><button id="pause" aria-label="Pause and levels"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
  <button id="again" aria-label="Restart level"><svg viewBox="0 0 24 24"><path d="M12 5V1L6 6.5 12 12V8a5 5 0 1 1-5 5H4a8 8 0 1 0 8-8z"/></svg></button></span>
- <span id="lv"></span>
+ <span id="mt"><svg viewBox="0 0 24 24" role="img" aria-label="Bombs left"><path d="M15.5 6.5C16 3.5 18.5 2.6 20.5 3.6" fill="none" stroke="#e9d9b0" stroke-width="1.8" stroke-linecap="round"/><circle cx="21" cy="3.8" r="2" fill="#ffb52e"/><rect x="12.6" y="4.6" width="5.4" height="4" rx="1" transform="rotate(32 15.3 6.6)" fill="#9c93d8"/><circle cx="10.5" cy="14" r="8.8" fill="#4a4390" stroke="#9c93d8" stroke-width="1.2"/><ellipse cx="7.6" cy="10.6" rx="2.6" ry="1.8" transform="rotate(-35 7.6 10.6)" fill="#cfc8ff"/></svg><span id="mn"></span></span>
  <span id="nin"><svg viewBox="0 0 24 24"><path d="M4 9 3 2l6 4zM20 9l1-7-6 4z" fill="#fff0c9"/><circle cx="12" cy="13" r="9.5" fill="#86e83a"/><circle cx="12" cy="11" r="4.6" fill="#fff"/><circle cx="12" cy="11.4" r="2.2" fill="#1a1230"/><path d="M8 17.6h8l-1.4 2.2h-5.2z" fill="#1a1230"/></svg><span id="nn"></span></span>
 </div>
 <div id="big"></div>
 <div id="tip" class="off"></div>
-<div id="foot"><div id="mt"></div></div>
+<div id="foot"><div id="lv"></div></div>
 <div id="sheet" hidden></div>
 <div id="menu" hidden><div><h2>Lava Break</h2><div id="grid"></div><button class="btn" id="resume">Play</button><button class="btn alt" id="snd"></button></div></div>
 </div>
