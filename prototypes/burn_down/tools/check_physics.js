@@ -3,7 +3,7 @@
    Has its own overlap test, so a mistake in the game's collision code still shows up here.
    Run: node check_physics.js [level] [games per level] [path of another sim.js to compare with]
    Parts that rest on each other touch by nature, so only overlaps deeper than SEE count. deep: more than DEEP. */
-const path = require('path'), B = require(process.argv[4] ? path.resolve(process.argv[4]) : '../sim.js'), LEVELS = require('../levels.js'), T = globalThis.THREE, INSET = require('../land.js').inset;
+const path = require('path'), B = require(process.argv[4] ? path.resolve(process.argv[4]) : '../sim.js'), LEVELS = require(process.env.LAYERS ? '../layers/levels.js' : '../levels.js'), T = globalThis.THREE, INSET = require('../land.js').inset;
 const q = new T.Quaternion(), u = new T.Vector3(), SEE = .08, DEEP = .25, only = +process.argv[2], N = +process.argv[3] || 12;
 
 /* A part as a solid: corners, face directions, edge directions. A roof is a wedge, all else is a box */
@@ -36,7 +36,7 @@ LEVELS.forEach((L, li) => {
       if (move.length) steps++;
       const rigid = new Map(); for (const ch of S.chunks) for (const c of ch.cells) rigid.set(c, ch);
       move.forEach((c, a) => {
-        const lowest = Math.min(0, ...c.solid.v.filter(p => S.land.sd(p[0], p[2]) < -INSET(p[1])).map(p => p[1])); if (lowest < -SEE && S.land.sd(c.pos.x, c.pos.z) < 0 && c.pos.y > -1) note('ground', c.i + '.' + c.t.i, -lowest, say(c));
+        const lowest = Math.min(0, ...c.solid.v.filter(p => S.land.sd(p[0], p[2]) < -INSET(p[1])).map(p => S.land.steps ? -Math.max(0, require('../sim.js').inIsle(S, p[0], p[1], p[2])) : p[1])); if (lowest < -SEE && S.land.sd(c.pos.x, c.pos.z) < 0 && c.pos.y > -1) note('ground', c.i + '.' + c.t.i, -lowest, say(c));
         for (const e of stand) { if (Math.abs(c.pos.x - e.at.x) > c.rad + e.hx || Math.abs(c.pos.z - e.at.z) > c.rad + e.hz || Math.abs(c.pos.y - e.at.y) > c.rad + e.hy) continue; const d = overlap(c.solid, e.solid); if (d) note('standing', `${c.t.i}.${c.i}>${e.t.i}.${e.i}`, d, `${say(c)} in ${say(e)}`); }
         for (let b = a + 1; b < move.length; b++) { const e = move[b]; if ((rigid.has(c) && rigid.get(c) === rigid.get(e)) || c.pos.distanceTo(e.pos) > c.rad + e.rad) continue; const d = overlap(c.solid, e.solid); if (d) note('falling', `${c.t.i}.${c.i}~${e.t.i}.${e.i}`, d, `${say(c)} in ${say(e)}`); } });
       for (const [k, r] of live) if (r.last < i - 3) live.delete(k);

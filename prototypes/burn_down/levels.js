@@ -13,6 +13,7 @@
    men: who is in there, one letter each: s spear (stands still), b bow (walks), g gold (his shield takes the first hit, but not a house falling on him), f firefighter (puts out fires near him, one at a time, but not in his own house)
    load: 'b' TNT, 'g' gas can, 'f' fireworks.  id: a name for bridges.  trim: roof edge colour.  h: height
 
+   layers    [{ y, ...shape }, ...]   higher ground on top of the isle, ramps: [[x, z, x2, z2, half width], ...] from low to high. See land.js, used in layers/
    isle      the shape of the map, see land.js: a number (round), { box: [hx, hz] }, { sides, r }, { poly }, with a hole, or a list
    guys      [x, z, letter, x2, z2]   on the ground, a walker goes to x2, z2 and back
    paras     { r, y, v, a, x, z, flat }   paratroopers: how wide they circle, how high, how fast, where they start, the middle
@@ -137,5 +138,6 @@ const LEVELS = [
     paras: [{ r: 4.6, y: 6, a: 0, v: .34, z: 0 }, { r: 4.6, y: 6.8, a: 2.1, v: .34, z: 0 }, { r: 4.6, y: 6.4, a: 4.2, v: .34, z: 0 }],
     grass: [[-1.8, 2.4, 2.4, 3], [0, 2.6, 0, 6], [3.6, -4.8, 1.4, -2.6, .4, -2.4], [4, 8.8, 7, 6.6]], props: [['works', 0, -2.4], ['tree', -6.8, 11.4], ['tree', 6.8, 11.4]], guys: [[.2, .4, 'f'], [.2, 4, 's'], [6.6, 6.8, 'g'], [-.4, 11.7, 'b', 2.6, 11.7]] },
 ];
+root.STRIKE_KIT = { at, FOUR, hut, barn, cabin, tower, stilts, post, row, heavy, bunker, safe, OVAL };      // for other maps, see layers/
 root.STRIKE_LEVELS = LEVELS; if (typeof module !== 'undefined' && module.exports) module.exports = LEVELS;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
