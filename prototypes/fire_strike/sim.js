@@ -29,6 +29,7 @@ const CFG = {
   QUENCH: 2.5,
   DAMP: .4,
   GRASS: .19,        // seconds for fire to get from one tuft of grass to the next
+  BURST: 1.3,        // how hard a breaking part throws its pieces around
   LIE: 1.5,          // broken wood starts to burn away this long after it broke, once it lies still, EAT: seconds until a piece is gone
   EAT: 2.1,
   WALL: .3,          // houses closer than this burn together, STRAW: the same for straw
@@ -61,7 +62,7 @@ function planksOf(o) {
   const y0 = -hy, X = hx * 2, Z = hz * 2, H = hy * 2, row = (n, f) => { for (let i = 0; i < n; i++) f((i + .5) / n * 2 - 1, i); }, cut = (l, max) => Math.max(1, Math.ceil(l / max - .01)), Q = Math.PI / 2, roof = o.trim || (o.stone ? 'slate' : 'red');
   const sides = HEX.map(([a, b], i) => { const [c, d] = HEX[(i + 5) % 6], u = a * hx, v = b * hz, w = c * hx, q = d * hz, m = [(u + w) / 2, (v + q) / 2], l = Math.hypot(u - w, v - q), n = Math.hypot(...m); return { x: m[0], z: m[1], l, nx: m[0] / n, nz: m[1] / n, r: n, ry: Math.atan2(m[0], m[1]), front: m[1] > .1 }; });
   if (STUFF[type]) {                                                             // a room: a foot, walls, and one wide window in front so that the soldiers can be seen
-    const [wall, log, beam] = STUFF[type], t = .17, foot = .16, lo = .48, up = .2, tall = H - foot, mid = y0 + foot + tall / 2, win = H - lo - up, wy = y0 + lo + win / 2;
+    const [wall, log, beam] = STUFF[type], t = .17, foot = .16, lo = .5, up = .15, tall = H - foot, mid = y0 + foot + tall / 2, win = H - lo - up, wy = y0 + lo + win / 2;
     if (form === 'hex') { add(0, y0 + .07, 0, X * .8, .12, Z * .8, beam); for (const e of sides) { const at = (d, y, l, h, w, c, m) => add(e.x + e.nx * d, y, e.z + e.nz * d, l, h, w, c, 0, e.ry, 0, m); at(-.02, y0 + foot / 2, e.l + .14, foot, .26, beam); if (e.front) { at(-t / 2, y0 + foot + (lo - foot) / 2, e.l - .1, lo - foot, t, wall); at(-t / 2, hy - up / 2, e.l - .1, up, t, wall); at(.01, y0 + lo + .02, e.l - .12, .1, .28, beam); } else at(-t / 2, mid, e.l - .1, tall, t, wall); }
       HEX.forEach(([a, b], i) => add(a * (hx - .1), mid, b * (hz - .1), .23, tall, .23, beam, 0, a > .9 ? .5 : a < -.9 ? -.5 : 0, 0, b ? { post: CORNER.findIndex(c => c[0] * a > 0 && c[1] * b > 0) } : {})); add(0, hy - .05, 0, X * .7, .1, Z * .8, wall); return P; }
     if (form === 'round') { add(0, y0 + foot / 2, 0, X + .2, foot, Z + .2, beam, 0, 0, 0, { round: 1 }); add(0, y0 + foot + (lo - foot) / 2, 0, X, lo - foot, Z, wall, 0, 0, 0, { round: 1 }); add(0, hy - up / 2, 0, X, up, Z, wall, 0, 0, 0, { round: 1 }); const open = .86, n = 7, step = (Math.PI * 2 - open * 2) / n; let k = 0;
@@ -130,7 +131,7 @@ function make(L, seed = 1, on = () => {}) {
   const S = { L, t: 0, on, R, rr: (a, b) => a + R() * (b - a), matches: L.m, used: 0, land: L.layers ? LAND.raise(LAND.make(L.isle), L.layers, L.ramps) : LAND.make(L.isle), builds: [], cells: [], planks: [], loose: [], guys: [], props: [], bridges: [], paths: [], works: [], paras: [],
     chunks: [], free: [], throws: [], rockets: [], patches: [], late: [], left: 0, creep: 0, pile: new Float32Array(PILE * PILE), heat: 0, last: false };
   /* kind: s spear, stands still.  b bow, walks up and down.  g gold, his shield takes the first hit.  f firefighter.  p paratrooper, circles in the air */
-  const guy = (cell, x, y, z, kind = 's') => { const g = { cell, kind, hp: kind === 'g' ? 2 : 1, lp: V(x, y, z), pos: V(), st: cell ? 'in' : 'ground', a: S.rr(-.6, .6), ph: R() * 9, v: V(), id: S.guys.length, x0: x, z0: z, safe: 0, walk: 0, face: 1 }; if (cell) cell.guys.push(g); else g.pos.set(x, y, z); S.guys.push(g); S.left++; return g; };
+  const guy = (cell, x, y, z, kind = 's') => { const g = { cell, kind, hp: kind === 'g' ? 2 : 1, lp: V(x, y, z), pos: V(), st: cell ? 'in' : 'ground', a: S.rr(-.6, .6), ph: R() * 9, v: V(), id: S.guys.length, x0: x, z0: z, safe: 0, rest: 0, face: 1, way: 0, gone: 0 }; if (cell) cell.guys.push(g); else g.pos.set(x, y, z); S.guys.push(g); S.left++; return g; };
   L.builds.forEach((parts, bi) => {
     const t = { i: bi, cells: [], check: false, g: S.land.h(parts[0].x, parts[0].z) };      // g: how high the ground is that it stands on
     for (const o0 of parts) { const o = t.g ? { ...o0, y: o0.y + t.g } : o0;
@@ -140,7 +141,7 @@ function make(L, seed = 1, on = () => {}) {
       for (const d of planksOf({ ...o, hy })) { const p = { c, col: d.c, round: !!d.round, tp: d.tp || 0, lp: V(...d.p), lq: new T.Quaternion().setFromEuler(new T.Euler(...d.r)), h: V(...d.s).multiplyScalar(.5), pos: V(), q: new T.Quaternion(), v: V(), av: V(), st: 'cell', fire: 0, char: 0, tint: S.rr(.85, 1.1), post: -1 };
         p.post = d.post ?? -1;
         c.planks.push(p); S.planks.push(p); }
-      const team = o.men || 's'.repeat(o.n || 0), n = team.length, floor = o.type === 'deck' ? hy : -hy + .05; for (let i = 0; i < n; i++) guy(c, (n === 1 ? (o.load ? .5 : 0) : (i + .5) / n * 2 - 1) * (n > 1 && n < 4 ? 1.12 : 1) * (o.hx - .3) * (o.form === 'hex' ? .8 : 1), floor, (o.type === 'deck' ? (i % 2 ? .08 : .4) : o.form === 'hex' ? .5 : .46) * o.hz, team[i]);
+      const team = o.men || 's'.repeat(o.n || 0), n = team.length, floor = o.type === 'deck' ? hy : -hy + .05; for (let i = 0; i < n; i++) guy(c, (n === 1 ? (o.load ? .5 : 0) : (i + .5) / n * 2 - 1) * (n > 1 && n < 4 ? 1.12 : 1) * (o.hx - .3) * (o.form === 'hex' ? .8 : 1), floor, (o.type === 'deck' ? (i % 2 ? .08 : .4) : (o.form === 'hex' ? .5 : .46) - (team[i] === 'g' ? .1 : 0)) * o.hz, team[i]);      // a knight stands further back, his shield needs room
       t.cells.push(c); S.cells.push(c);
     }
     for (const c of t.cells) for (const e of t.cells) if (e !== c) {             // who rests on whom
@@ -149,7 +150,7 @@ function make(L, seed = 1, on = () => {}) {
     }
     t.order = [...t.cells].sort((a, b) => a.y0 - b.y0); t.lo = [0, 1, 2].map(k => Math.min(...t.cells.map(c => c.s.lo[k]))); t.hi = [0, 1, 2].map(k => Math.max(...t.cells.map(c => c.s.hi[k]))); S.builds.push(t);
   });
-  for (const [kind, x, z] of L.props || []) S.props.push({ kind, x, z, y: S.land.h(x, z), lit: 0, gone: false, r: kind === 'tree' ? .5 : .4, s: S.rr(.85, 1.2), down: 0 });
+  for (const [kind, x, z] of L.props || []) S.props.push({ kind, x, z, y: S.land.h(x, z), lit: 0, gone: false, r: kind === 'tree' ? .5 : .5, s: S.rr(.85, 1.2), down: 0 });
   sow(S, L);
   for (const p of S.props) { const h = p.kind === 'tree' ? 1.25 * p.s : .45, r = p.kind === 'tree' ? .3 : p.r * .85; p.box = SO.make(r, h, r); SO.put(p.box, V(p.x, p.y + h, p.z), new T.Quaternion()); }
   for (const [x, z, kind, x2, z2] of L.guys || []) { const g = guy(null, x, S.land.h(x, z), z, kind); if (x2 !== undefined) g.to = [x2, z2]; }
@@ -230,9 +231,19 @@ function squash(S) {
 function glide(S, g, dt) { const f = g.fly; f.a += f.v * dt; g.pos.set(f.x + Math.sin(f.a) * f.r, f.y + Math.sin(S.t * .9 + g.id * 2) * .18, f.z + Math.cos(f.a) * f.r * (f.flat ?? 1)); g.way = Math.atan2(Math.cos(f.a) * f.v, -Math.sin(f.a) * f.v * (f.flat ?? 1)); }
 /* A big burst of fire at p reaches everyone in the air above it */
 function flare(S, p, r, h) { for (const g of S.paras) if (g.st === 'para' && Math.hypot(g.pos.x - p.x, g.pos.z - p.z) < r && g.pos.y < p.y + h) fling(S, g, V(g.pos.x - p.x, 0, g.pos.z - p.z)); }
-/* Walkers and firefighters. A walker turns at the end of his floor. A firefighter picks the nearest fire he can reach and sprays without a break until it is out. The fire burns slower meanwhile. Straw is gone before he is done, and he cannot save the house he is in */
+/* A walker goes up and down on his floor or his path. He stops and turns round before a wall, another soldier, a house, a barrel, broken wood and burning grass */
+function stroll(S, g, dt) {
+  const c = g.cell, step = dt * .8, wide = o => .74 + (o.kind === 'g' ? .1 : 0), turn = () => { g.rest = S.t + (S.t - g.back < 1.2 ? 1.6 : .5 + g.id % 3 * .2); g.back = S.t; g.face = -g.face; }, walk = S.t >= g.rest;
+  if (c) { if (walk) { const x = g.lp.x + g.face * step, end = Math.max(.05, c.hx - .38); if (x * g.face > end || c.guys.some(o => o !== g && o.st === 'in' && (o.lp.x - g.lp.x) * g.face > 0 && (o.lp.x - x) * g.face < wide(o))) turn(); else g.lp.x = x; } g.way = g.face * 1.05; if (c.st === 'stand') g.pos.copy(g.lp).applyQuaternion(c.q).add(c.pos); return; }
+  if (!g.to) return; const l = Math.hypot(g.to[0] - g.x0, g.to[1] - g.z0) || 1, ux = (g.to[0] - g.x0) / l * g.face, uz = (g.to[1] - g.z0) / l * g.face; g.way = Math.atan2(ux, uz + Math.abs(ux) * .55); if (!walk) return;
+  const { x, y, z } = g.pos, fx = x + ux * .55, fz = z + uz * .55, u = g.gone + g.face * step, nearer = (a, b, d) => { const n = Math.hypot(fx - a, fz - b); return n < d && n < Math.hypot(x - a, z - b); }, box = (c, a, b) => Math.abs(a - c.at.x) < c.hx + .15 && Math.abs(b - c.at.z) < c.hz + .15;
+  if (u < 0 || u > l || S.guys.some(o => o !== g && o.st === 'ground' && Math.abs(o.pos.y - y) < 1 && nearer(o.pos.x, o.pos.z, wide(o) - .1)) || S.props.some(q => !q.gone && Math.abs(q.y - y) < 1 && nearer(q.x, q.z, q.r + .15))
+    || S.cells.some(c => c.st === 'stand' && c.y0 < y + .9 && c.top > y + .2 && box(c, fx, fz) && !box(c, x, z)) || (heap(S, fx, fz) > .3 && heap(S, x, z) <= .3) || S.grass.some(q => q.lit && !q.gone && Math.abs(q.y - y) < 1 && nearer(q.x, q.z, .5))) return turn();
+  g.gone = u; const a = g.x0 + (g.to[0] - g.x0) * u / l, b = g.z0 + (g.to[1] - g.z0) * u / l; g.pos.set(a, S.land.h(a, b), b);
+}
+/* Firefighters. A firefighter picks the nearest fire he can reach and sprays without a break until it is out. The fire burns slower meanwhile. Straw is gone before he is done, and he cannot save the house he is in */
 function duty(S, g, dt) {
-  const c = g.cell; if (g.kind === 'b' && !(c && c.fire)) { g.walk += dt * .8; if (c) { const w = Math.max(.1, c.hx - .38), u = (g.x0 / w + 1 + g.walk / w) % 4, q = u < 2 ? u - 1 : 3 - u; g.lp.x = q * w; g.face = u < 2 ? 1 : -1; if (c.st === 'stand') g.pos.copy(g.lp).applyQuaternion(c.q).add(c.pos); } else if (g.to) { const l = Math.hypot(g.to[0] - g.x0, g.to[1] - g.z0) || 1, u = (g.walk / l) % 2, q = u < 1 ? u : 2 - u; { const x = g.x0 + (g.to[0] - g.x0) * q, z = g.z0 + (g.to[1] - g.z0) * q; g.pos.set(x, S.land.h(x, z), z); } g.face = (u < 1 ? 1 : -1) * Math.sign(g.to[0] - g.x0 || 1); } }
+  const c = g.cell; if (g.kind === 'b' && !(c && c.fire)) stroll(S, g, dt);
   if (g.kind !== 'f') return; const near = e => Math.hypot(Math.max(0, Math.abs(e.pos.x - g.pos.x) - e.hx), Math.max(0, Math.abs(e.pos.y - g.pos.y - .5) - e.hy), Math.max(0, Math.abs(e.pos.z - g.pos.z) - e.hz));
   const own = c && c.t.cells.find(e => e.fire && e.st === 'stand'); if (own) { g.aim = own; g.work = 0; return; }      // his own house: he tries, but he is too close to the fire
   if (g.aim && !(g.aim.st === 'stand' && g.aim.fire)) g.aim = null; if (!g.aim) { let bd = CFG.HOSE; for (const e of S.cells) if (e.st === 'stand' && e.fire && e.lit < S.t - .35) { const d = near(e); if (d < bd) { bd = d; g.aim = e; } } g.work = 0; if (!g.aim) { const q = (S.t > (g.look || 0) || g.hose) && S.grass.filter(e => e.lit && e.lit < S.t && !e.gone && Math.hypot(e.x - g.pos.x, e.z - g.pos.z) < CFG.HOSE * .6).sort((a, b) => Math.hypot(a.x - g.pos.x, a.z - g.pos.z) - Math.hypot(b.x - g.pos.x, b.z - g.pos.z))[0]; g.look = S.t + .1; g.hose = q || null; if (q && (g.wait = (g.wait || 0) + dt) > .3) { g.wait = 0; for (const e of S.grass) if (!e.gone && Math.hypot(e.x - q.x, e.z - q.z) < .8) dampen(S, e); } return; } }
@@ -245,9 +256,21 @@ function duty(S, g, dt) {
 const HARD = Object.fromEntries('stone slab slateP slateR slateF slateH slateC ice water steel iron'.split(' ').map(k => [k, 1]));
 function loosen(S, k, v, av, fire) { if (k.st === 'fly') return; k.st = 'fly'; k.v.copy(v); k.av.copy(av); k.skip = k.c; k.c = null; k.t0 = S.t; if (fire && !HARD[k.col]) k.fire = S.t + S.rr(1.6, 3); S.loose.push(k); }
 function unhook(S, c) { for (const b of S.paths) if (!b.cut && (b.A === c || b.B === c)) snap(S, b); for (const b of S.bridges) if (!b.cut && !b.low && (b.A === c || b.B === c)) snap(S, b); }      // one on the ground stands by itself, so the fire still gets across when the house is gone
+/* A long board snaps into two or three when its house breaks, never in the same place. So a house bursts into many pieces, but is cheap to draw while it stands */
+function crack(S, k) {
+  const h = k.h, a = h.x > h.y ? (h.x > h.z ? 0 : 2) : (h.y > h.z ? 1 : 2), l = h.getComponent(a), out = [k]; if (l < .48 || k.tp || k.round || k.col === 'ice' || S.planks.length > 1900 || S.loose.length > 700) return out;
+  const n = l > .9 ? 3 : 2, w = Array.from({ length: n }, () => S.rr(.7, 1.3)), sum = w.reduce((x, y) => x + y), mid = k.pos.clone(); let at = -l;
+  w.forEach((x, i) => { const half = l * x / sum, q = i ? { ...k, h: k.h.clone(), pos: V(), q: k.q.clone(), v: V(), av: V(), tint: k.tint * S.rr(.93, 1.07), post: -1, m: null } : k; q.h.setComponent(a, half); q.pos.copy(mid).add(_a.set(0, 0, 0).setComponent(a, at + half).applyQuaternion(k.q)); at += half * 2; if (i) { S.planks.push(q); out.push(q); } }); return out;
+}
+/* The same for what is round: a roof breaks into wedges, a wall or a floor into boards along its edge */
+function slice(S, k) {
+  const n = 8, r = k.h.x, h = k.h.y, cone = k.tp > .5, l = 2 * r * Math.tan(Math.PI / n), out = []; k.st = 'lost'; k.c = null;
+  for (let i = 0; i < n; i++) { const a = (i + .5) / n * Math.PI * 2, f = Math.atan2(r, h * 2), far = cone ? r * .5 : r - .12, b = new T.Quaternion().setFromEuler(new T.Euler(cone ? -f : 0, a, 0, 'YXZ'));
+    const q = { ...k, c: null, col: cone ? k.col.slice(0, -1) + 'H' : k.col, round: false, tp: cone ? .97 : 0, h: cone ? V(l / 2, Math.hypot(r, h * 2) / 2, .075) : V(l / 2 - .02, h, .1), pos: V(Math.sin(a) * far, 0, Math.cos(a) * far).applyQuaternion(k.q).add(k.pos), q: k.q.clone().multiply(b), v: V(), av: V(), st: 'cell', tint: k.tint * S.rr(.93, 1.07), post: -1, m: null }; S.planks.push(q); out.push(q); } return out;
+}
 function shatter(S, c, power, fire) {
   if (c.st === 'gone') return; c.st = 'gone'; c.t.check = true; const v = V(), av = V();
-  for (const k of c.planks) { if (k.col === 'water') { k.st = 'lost'; k.c = null; continue; } v.copy(k.pos).sub(c.pos); v.multiplyScalar(power * S.rr(.5, 1.5) / Math.max(1, c.hx)).addScaledVector(c.v, .45); v.y = Math.abs(v.y) * .8 + S.rr(0, power * .9); loosen(S, k, v, av.set(S.rr(-6, 6), S.rr(-6, 6), S.rr(-6, 6)), fire); }
+  power *= CFG.BURST; for (const k of c.planks.flatMap(k => k.col === 'water' ? k : k.round && c.form === 'round' ? slice(S, k) : crack(S, k))) { if (k.col === 'water') { k.st = 'lost'; k.c = null; continue; } v.copy(k.pos).sub(c.pos); v.multiplyScalar(power * S.rr(.5, 1.5) / Math.max(1, c.hx)).addScaledVector(c.v, .45); v.y = Math.abs(v.y) * .8 + S.rr(0, power * .9); loosen(S, k, v, av.set(S.rr(-6, 6), S.rr(-6, 6), S.rr(-6, 6)), fire); }
   c.planks = []; for (const g of [...c.guys]) fling(S, g, v.copy(c.v).multiplyScalar(.35).add(_a.set(S.rr(-2, 2), 0, S.rr(-2, 2))), true);      // a shield does not help when the whole house breaks
   if (c.load) { const l = c.load; c.load = ''; if (l === 'b') later(S, .06, () => boom(S, c.pos.clone(), null)); else if (l === 'g') later(S, .06, () => gush(S, c.pos.clone())); else setOff(S, S.works.find(w => w.c === c)); }
   if (c.type === 'tank') { S.on('splash', c.pos.clone(), c); if (c.pos.y > -.5) douse(S, c.pos.clone()); } unhook(S, c);
@@ -452,7 +475,7 @@ const HITS = 4, AIM = 8, SKY = 6, SHOTS = AIM + SKY, TURNS = [0, 3, 6, 1, 4, 7, 
 const SLOTS = Array.from({ length: SHOTS }, (_, i) => { const a = i < AIM ? i / AIM * Math.PI * 2 : (i - AIM) / (SKY - 1) * Math.PI * 2 + .3, mid = i === SHOTS - 1; return { dx: Math.sin(a), dz: -Math.cos(a), r: i < AIM ? .43 : mid ? 0 : .21, y: i < AIM ? .5 : mid ? .76 : .7, lean: i < AIM ? .62 : mid ? 0 : .16 }; });
 function launcher(S, p, c) {
   const list = TURNS.map((i, k) => ({ i, t: .32 + k * .3 })), gaps = [2, 3, 4, 5, 6, 7]; for (let k = 0; k < SKY; k++) list.push({ i: AIM + k, t: .47 + (k < 2 ? k : gaps.splice(S.R() * gaps.length | 0, 1)[0]) * .3 + S.rr(-.09, .09) }); list.sort((a, b) => a.t - b.t);
-  return { p, c, k: null, pos: V(), q: new T.Quaternion(), size: c ? .72 : 1, order: list.map(e => e.i), times: list.map(e => e.t), full: Array(SHOTS).fill(true), aims: null, home: null, n: 0, lit: 0, kick: 0, kx: 0, kz: 0 };
+  return { p, c, k: null, pos: V(), q: new T.Quaternion(), size: c ? .72 : 1.2, order: list.map(e => e.i), times: list.map(e => e.t), full: Array(SHOTS).fill(true), aims: null, home: null, n: 0, lit: 0, kick: 0, kx: 0, kz: 0 };
 }
 function setOff(S, w) { if (!w || w.lit) return; w.lit = S.t; w.aims = []; const taken = new Set(); for (const i of TURNS) w.aims[i] = taken.size < HITS ? mark(S, w.home, { x: SLOTS[i].dx, z: SLOTS[i].dz }, w.c && w.c.t, taken) : null; S.paras.filter(g => g.st === 'para').sort((a, b) => a.pos.distanceTo(w.home) - b.pos.distanceTo(w.home)).slice(0, SKY).forEach((g, i) => { w.aims[AIM + i] = { x: g.pos.x, y: g.pos.y, z: g.pos.z, guy: g }; }); S.on('fuse', w); }
 /* Where the drum stands now. When its room breaks, it falls and rolls like the loose planks */
@@ -498,10 +521,9 @@ function step(S, dt = 1 / 60) {
     if (c.load && age > .45) { if (c.load === 'b') { boom(S, c.pos.clone(), c); continue; } if (c.load === 'g') { c.load = ''; gush(S, c.pos.clone()); continue; } c.load = ''; setOff(S, S.works.find(w => w.c === c)); }
     c.posts.forEach((p, i) => { if (!p.lit || p.lit > t || c.st !== 'stand') return; const a = t - p.lit;
       if (a > (c.k.straw ? .15 : CFG.CLIMB) && !p.up) { p.up = true; for (const e of c.t.cells) if (upright(e) && burns(e) && e.under.includes(c)) lightNear(S, e, p.x, p.z); }
-      if (c.type === 'post' && a > .3) for (const e of c.t.cells) if (e.type === 'post' && !e.lit && Math.abs(e.y0 - c.y0) < .1 && e.at.distanceTo(c.at) < 2.5) { e.push = c.push; light(S, e, 0); }      // straw sets the next straw pillar on fire
       if (c.k.four && a > (c.k.straw ? .3 : CFG.SIDE)) { light(S, c, (i + 1) % 4); light(S, c, (i + 3) % 4); }
       if (a > c.k.burn * p.k && !p.gone) { p.gone = true; c.t.check = true; S.on('post', c, p);
-        if (c.k.four) { const j = c.planks.findIndex(k => k.post === i); if (j >= 0) loosen(S, c.planks.splice(j, 1)[0], _a.set(p.dx, .6, p.dz), _b.set(p.dz * 2, 0, -p.dx * 2), true); } else { c.v.set(0, 0, 0); shatter(S, c, c.k.weak ? 2.4 : 1.5, true); } } });
+        if (c.k.four) { const j = c.planks.findIndex(k => k.post === i); if (j >= 0) loosen(S, c.planks.splice(j, 1)[0], _a.set(p.dx, .6, p.dz), _b.set(p.dz * 2, 0, -p.dx * 2), true); } else { const low = ['roof', 'lid', 'deck'].includes(c.type) ? c.under.filter(e => upright(e) && burns(e) && !e.k.ice) : []; c.v.set(0, 0, 0); shatter(S, c, c.k.weak ? 2.4 : 1.5, true); for (const e of low) lightAll(S, e); } } });      // a burning roof falls into the room below it
     if (c.st === 'stand' && (c.k.four || c.type === 'deck') && age > CFG.HOP) for (const g of [...c.guys]) if (age > CFG.HOP + (g.id % 3) * .18) fling(S, g, V(g.pos.x - c.pos.x, 0, g.pos.z - c.pos.z + .3).add(_a.set(S.rr(-.4, .4), 0, S.rr(-.1, .4))).normalize().multiplyScalar(3.4));
   }
   if (t > S.creep) { S.creep = t + .1; for (const c of S.cells) if (c.st === 'stand' && c.fire && t - c.lit > (c.k.straw ? .45 : .9)) for (const e of S.cells) { if (e.t === c.t || e.st !== 'stand' || e.fire || e.lit || !burns(e) || e.k.ice || e.top < c.y0 + .05 || e.y0 > c.top + .1) continue; const x = Math.max(0, Math.abs(e.at.x - c.at.x) - e.hx - c.hx), z = Math.max(0, Math.abs(e.at.z - c.at.z) - e.hz - c.hz); if (Math.hypot(x, z) < (c.k.straw ? CFG.STRAW : CFG.WALL)) lightNear(S, e, c.at.x, c.at.z); } }      // fire goes on to a house right next door
