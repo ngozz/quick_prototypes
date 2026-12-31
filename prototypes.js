@@ -3,7 +3,9 @@
 window.PROTOTYPES = [
   { id: 'dam_break', name: 'Lava Break', date: '2026-12-28', controls: 'Tap',
     about: 'Bomb one hole and let the lava loose. It fries monsters, heats cracked walls until they burst, burns wood, opens gates and wakes volcanoes. Mind the water. From level 11 on, brick and stone take more bombs and TNT opens shortcuts. From level 16 on lava waits anywhere and you can drop monsters into it. Twenty levels.' },
-  { id: 'burn_down', name: 'Fire Strike', date: '2026-12-29', controls: 'Tap',
+  { id: 'fire_strike', name: 'Fire Strike', date: '2026-12-31', controls: 'Tap',
+    about: 'Shoot burning rocks at a mountain village full of toy soldiers. Fire climbs the dry grass from step to step, orange wood burns fast, houses fall over the edge on what is below, and firefighters try to save it all. Fifteen maps with layers.' },
+  { id: 'burn_down', name: 'Fire Strike (old)', date: '2026-12-29', controls: 'Tap',
     about: 'Shoot burning rocks from a giant slingshot and bring down forts full of toy soldiers. Straw spreads fire fast, TNT breaks concrete, gas rolls out in a wave, and firefighters try to save it all. Fifteen levels on maps of every shape.' },
   { id: 'dart_pop', name: 'Dart Pop', date: '2026-12-28', controls: 'Hold and release',
     about: 'Throw darts through a crowd of balloon people. Every pop pushes the others, so line them up and clear 20 levels with few darts. Glass, spikes, TNT, shields, flyers and mirrors.' },
