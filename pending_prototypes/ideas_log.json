@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-30",
+  "updated_at": "2026-12-31",
   "rules": {
     "count_per_run": 2,
     "concept": "Draw from past/present well-known games/themes AND/OR popular modern casual mobile games, with a genuinely unique turn-to-turn gameplay twist or 2-game mashup. Never ship a thin reskin or quota wrapper.",
@@ -13,6 +13,7 @@
     "chroma_core",
     "dam_break",
     "dart_pop",
+    "fire_strike",
     "flux_link",
     "fold",
     "inkfold",
@@ -89,6 +90,24 @@
       "twist": "Place polyomino pieces onto a 5×5 board where orthogonal 4+ matching color clusters auto-weld and burst alongside full lines",
       "revive_hook": "No-space near-miss ('X tiles left!') offers Bomb 3×3 Center (counts toward goal!) & Continue for 50 play coins",
       "added_at": "2026-12-30",
+      "status": "pending"
+    },
+    {
+      "slug": "hole_grow",
+      "title": "Hole Grow",
+      "base_games": "Hole Stars × Turn-Based Grid Puzzle",
+      "twist": "Move a growing black hole step-by-step where larger tiers block your path until you swallow enough smaller items to level up",
+      "revive_hook": "BFS-tuned exact +2 step margin triggers '1 item left!' near-miss with +4 Extra Steps for 50 play coins",
+      "added_at": "2026-12-31",
+      "status": "pending"
+    },
+    {
+      "slug": "slide_pair",
+      "title": "Slide Pair",
+      "base_games": "Mahjong Flow × Line-of-Sight Match",
+      "twist": "Match identical tiles along clear rows/columns or slide tiles into open lanes to unblock and align pairs under a tight move cap",
+      "revive_hook": "Zero-move near-miss ('1 pair left!') offers +4 Moves & Auto-Pair for 50 play coins",
+      "added_at": "2026-12-31",
       "status": "pending"
     }
   ],
