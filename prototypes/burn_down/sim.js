@@ -29,6 +29,8 @@ const CFG = {
   QUENCH: 2.5,
   DAMP: .4,
   GRASS: .19,        // seconds for fire to get from one tuft of grass to the next
+  LIE: 1.5,          // broken wood starts to burn away this long after it broke, once it lies still, EAT: seconds until a piece is gone
+  EAT: 2.1,
   WALL: .3,          // houses closer than this burn together, STRAW: the same for straw
   STRAW: .65,
   MELT: .55,         // how much of an ice pillar one hit melts. 1 is all of it
@@ -513,6 +515,7 @@ function step(S, dt = 1 / 60) {
 
   const beat = t > S.heat; if (beat) S.heat = t + .2;
   for (const k of S.loose) {
+    if (k.st === 'lost') continue; wither(S, k); if (k.st === 'lost') continue;
     if (k.fire) { k.char = Math.min(1, k.char + dt * .5); if (k.fire < t) k.fire = 0; else if (beat && k.st === 'rest' && k.pos.y < 1.4) ignite(S, k.pos.x, .5, k.pos.z, .6, true); }
     if (k.on && k.on.st !== 'stand') { k.on = null; if (k.st === 'rest') k.st = 'fly'; }      // what it lay on is gone
     if (k.st !== 'fly') continue;
@@ -529,6 +532,12 @@ function step(S, dt = 1 / 60) {
   for (const p of S.patches) if (beat) ignite(S, p.x, .3, p.z, p.r); S.patches = S.patches.filter(p => p.end > t);
   if (!S.last && S.left > 0 && S.guys.every(g => (g.st === 'fly' && !g.tough) || g.st === 'out' || (g.cell && g.hp < 2 && g.cell.st !== 'stand'))) { S.last = true; S.on('last'); }
 }
+/* Broken wood burns away: k.eat goes from 0 to 1, game.js draws the glowing edge that eats it. It sinks to the ground meanwhile, and the heap it was part of gets lower. Stone, steel and logs stay */
+function wither(S, k) {
+  const lie = (k.lie ??= CFG.LIE + (k.tint * 97 % 1) * 1.5), age = S.t - k.t0; if (k.out === undefined) { if (HARD[k.col] || k.log || k.pos.y < -.6 || !((k.st === 'rest' && age > lie) || (age > lie + 2.7 && k.v.lengthSq() < 1))) return; k.out = S.t; k.long = CFG.EAT * (.85 + (k.tint * 53 % 1) * .3); }
+  k.eat = (S.t - k.out) / k.long; if (k.st === 'rest') { k.y0 ??= k.pos.y; const h = k.h, tall = Math.abs(_a.set(h.x, 0, 0).applyQuaternion(k.q).y) + Math.abs(_a.set(0, h.y, 0).applyQuaternion(k.q).y) + Math.abs(_a.set(0, 0, h.z).applyQuaternion(k.q).y), u = Math.max(0, Math.min(1, (k.eat - .15) / .8)); k.pos.y = k.y0 + Math.min(0, (k.on ? k.on.top : 0) + tall - k.y0) * u * u * (3 - 2 * u); } else k.y0 = undefined;
+  if (k.eat >= 1) { k.st = 'lost'; k.fire = 0; for (const [i, m] of k.heaps || []) S.pile[i] = Math.max(0, S.pile[i] - m); S.on('gone', k); }
+}
 /* Falling parts push the planks they run into out of the way */
 function shove(S) {
   const go = (c, ch) => { const { lo, hi, m } = c.s; for (const k of S.loose) { if (k.st !== 'fly') continue; const p = k.pos; if (p.x < lo[0] || p.x > hi[0] || p.y < lo[1] || p.y > hi[1] || p.z < lo[2] || p.z > hi[2]) continue; const x = p.x - c.pos.x, y = p.y - c.pos.y, z = p.z - c.pos.z, l = [m[0] * x + m[3] * y + m[6] * z, m[1] * x + m[4] * y + m[7] * z, m[2] * x + m[5] * y + m[8] * z], h = [c.hx, c.hy, c.hz]; let b = 0, d = 1e9;
@@ -544,7 +553,7 @@ function ground(S, k, dt) {
     const vx = k.v.x + w.y * z - w.z * y, vy = k.v.y + w.z * x - w.x * z, vz = k.v.z + w.x * y - w.y * x, sp = vx * _n.x + vy * _n.y + vz * _n.z; if (sp >= 0) continue; const a = across(x, y, z, _n.x, _n.y, _n.z), q = -(sp < -2 ? 1.22 : 1) * sp / (1 + dot3(a, a) / I); k.v.addScaledVector(_n, q); w.x += a[0] * q / I; w.y += a[1] * q / I; w.z += a[2] * q / I; }
   if (!c) return; k.hit = S.t; p.x += nx * deep * .5; p.y += ny * deep * .5; p.z += nz * deep * .5; const rim = r > -.12, f = Math.pow(rim ? .97 : .86, dt * 60); k.v.x *= f; k.v.z *= f; if (rim) { S.land.out(p.x, p.z, _n); k.v.x += _n.x * 7 * dt; k.v.z += _n.z * 7 * dt; }      // its middle is past the rim: it slides off
   w.multiplyScalar(Math.pow(.9, dt * 60));
-  if (r < -.12 && ny > .5 && flat === 3 && k.v.lengthSq() < .3 && w.lengthSq() < 1.2) { k.still = (k.still || 0) + dt; if (k.still > .08) { k.st = 'rest'; k.still = 0; const i = tile(p.x, p.z); if (i >= 0 && !k.log) S.pile[i] = Math.min(1.3, S.pile[i] + h.x * h.y * h.z * 8 / .25 * .45); } } else k.still = 0;
+  if (r < -.12 && ny > .5 && flat === 3 && k.v.lengthSq() < .3 && w.lengthSq() < 1.2) { k.still = (k.still || 0) + dt; if (k.still > .08) { k.st = 'rest'; k.still = 0; const i = tile(p.x, p.z); if (i >= 0 && !k.log) { const m = Math.min(1.3 - S.pile[i], h.x * h.y * h.z * 8 / .25 * .45); S.pile[i] += m; (k.heaps ||= []).push([i, m]); } } } else k.still = 0;
 }
 /* A broken plank against the standing parts: tries points along its length. True when it lies still on one */
 function bounce(S, k) {

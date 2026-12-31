@@ -1,5 +1,6 @@
 /* The map for the wood test: every kind of wooden house, alone, in a row and linked by grass, and TNT to blow into what is left. The real levels follow after it */
 (function (root) {
+root.Burn.CFG.LIE = 1e9;      // here wood.js decides how wood goes away, not the rules of the game
 const men = 's', room = (x, z, m, trim) => [{ type: 'room', x, z, y: 0, hx: .9, hz: .85, h: 1.5, men: m }, { type: 'roof', x, z, y: 1.5, hx: .95, hz: 1.12, h: 1.05, trim }];
 const barn = (x, z, m) => [{ type: 'barn', x, z, y: 0, hx: .85, hz: .8, h: 1.5, men: m }, { type: 'roof', x, z, y: 1.5, hx: 1.1, hz: 1.05, h: .95, trim: 'straw' }];
 const tower = (x, z) => [{ type: 'room', x, z, y: 0, hx: .95, hz: .9, h: 1.5, men: 's', trim: 'teal' }, { type: 'room', x, z, y: 1.5, hx: .88, hz: .84, h: 1.5, men: 'ss' }, { type: 'roof', x, z, y: 3, hx: 1.2, hz: 1.15, h: 1.2, trim: 'teal' }];
