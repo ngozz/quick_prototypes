@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cross Fill — Pending Prototype</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: #0b1120; color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .app {
+      max-width: 440px; min-height: 100vh; margin: 0 auto;
+      padding: 12px 14px 20px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .back {
+      color: #94a3b8; text-decoration: none; font-size: 13px; font-weight: 600;
+      padding: 6px 10px; border-radius: 10px; background: #1e293b;
+    }
+    .title-wrap { text-align: center; flex: 1; }
+    .game-title { font-size: 17px; font-weight: 800; letter-spacing: 0.3px; }
+    .game-tag { font-size: 11px; color: #a78bfa; font-weight: 600; }
+    .btn-icon {
+      border: 0; background: #1e293b; color: #e2e8f0; border-radius: 10px;
+      padding: 6px 10px; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .stat {
+      background: #131c31; border: 1px solid #1e293b; border-radius: 12px;
+      padding: 7px 8px; text-align: center;
+    }
+    .stat-label { font-size: 10px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat-val { font-size: 16px; font-weight: 800; margin-top: 2px; }
+    .level-meta { text-align: center; }
+    #level-name { font-size: 14px; font-weight: 700; color: #f1f5f9; }
+    #level-sub { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+    .level-nav { display: flex; justify-content: center; gap: 6px; margin-top: 6px; }
+    .lvl-btn {
+      width: 30px; height: 26px; border-radius: 8px; border: 1px solid #334155;
+      background: #0f172a; color: #cbd5e1; font-weight: 700; font-size: 12px; cursor: pointer;
+    }
+    .lvl-btn.active { background: #a78bfa; color: #2e1065; border-color: #a78bfa; }
+    .board-wrap {
+      background: #111827; border: 1px solid #1e293b; border-radius: 18px;
+      padding: 10px; display: flex;
+    }
+    .board {
+      display: grid; gap: 5px; width: 100%; aspect-ratio: 1 / 1;
+    }
+    .corner {
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 800; color: #64748b;
+      background: #0f172a; border-radius: 10px;
+    }
+    .clue {
+      background: #131c31; border: 1px solid #1e293b; border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 800; color: #e2e8f0;
+    }
+    .col-clue { flex-direction: column; gap: 1px; line-height: 1.05; }
+    .row-clue { padding-right: 6px; justify-content: flex-end; letter-spacing: 2px; }
+    .clue.done { background: rgba(34,197,94,0.16); border-color: rgba(34,197,94,0.45); color: #4ade80; }
+    .cell {
+      border: 1px solid #334155; border-radius: 10px;
+      background: #0f172a; color: #64748b; font-size: 20px; font-weight: 900;
+      cursor: pointer; transition: transform 0.08s, background 0.14s;
+      display: flex; align-items: center; justify-content: center; padding: 0;
+    }
+    .cell:active { transform: scale(0.92); }
+    .cell.filled {
+      background: linear-gradient(145deg, #a78bfa, #6366f1);
+      border-color: #c4b5fd; box-shadow: inset 0 -3px 0 rgba(0,0,0,0.22);
+    }
+    .cell.crossed { background: #1e293b; color: #64748b; border-color: #334155; }
+    .cell.error { background: rgba(244,63,94,0.22); color: #fb7185; border-color: #f43f5e; }
+    .mode-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .mode-btn {
+      border: 1px solid #334155; background: #131c31; color: #cbd5e1;
+      border-radius: 12px; padding: 11px; font-size: 14px; font-weight: 800; cursor: pointer;
+    }
+    .mode-btn.active {
+      background: #a78bfa; color: #2e1065; border-color: #a78bfa;
+    }
+    .toast {
+      position: fixed; left: 50%; top: 72px; transform: translateX(-50%) translateY(-10px);
+      background: #1e293b; color: #f8fafc; border-radius: 999px;
+      padding: 7px 14px; font-size: 12px; font-weight: 700; opacity: 0;
+      pointer-events: none; transition: all 0.2s; z-index: 50;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .toast.good { background: #166534; }
+    .toast.warn { background: #9f1239; }
+    .overlay {
+      position: fixed; inset: 0; background: rgba(2,6,23,0.8);
+      display: none; align-items: center; justify-content: center; padding: 20px; z-index: 60;
+    }
+    .overlay.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 340px; background: #131c31;
+      border: 1px solid #334155; border-radius: 20px; padding: 20px; text-align: center;
+    }
+    .ov-badge {
+      display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: 0.8px;
+      padding: 4px 10px; border-radius: 999px; margin-bottom: 10px;
+    }
+    .ov-badge.win { background: rgba(34,197,94,0.2); color: #4ade80; }
+    .ov-badge.loss { background: rgba(244,63,94,0.2); color: #fb7185; }
+    #ov-title { font-size: 20px; font-weight: 800; margin: 0 0 6px; }
+    #ov-sub { font-size: 13px; color: #94a3b8; margin: 0 0 16px; }
+    .ov-actions { display: flex; flex-direction: column; gap: 8px; }
+    .btn {
+      border: 0; border-radius: 12px; padding: 11px 14px;
+      font-size: 14px; font-weight: 800; cursor: pointer;
+    }
+    .btn-primary { background: #38bdf8; color: #082f49; }
+    .btn-gold { background: linear-gradient(90deg, #fbbf24, #f59e0b); color: #451a03; }
+    .btn-ghost { background: #1e293b; color: #e2e8f0; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <a class="back" href="../">← Pending</a>
+      <div class="title-wrap">
+        <div class="game-title">Cross Fill</div>
+        <div class="game-tag">Nonogram × Auto-Cross Deduction</div>
+      </div>
+      <button class="btn-icon" id="btn-reset">↻</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-label">Hearts</div>
+        <div class="stat-val" id="stat-hearts">♥♥♥</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Found</div>
+        <div class="stat-val" id="stat-progress">0/9</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Coins</div>
+        <div class="stat-val" id="stat-coins">100</div>
+      </div>
+    </div>
+
+    <div class="level-meta">
+      <div id="level-name"></div>
+      <div id="level-sub"></div>
+      <div class="level-nav" id="level-nav"></div>
+    </div>
+
+    <div class="board-wrap">
+      <div class="board" id="board"></div>
+    </div>
+
+    <div class="mode-bar">
+      <button class="mode-btn active" id="mode-fill">■ Fill Tile</button>
+      <button class="mode-btn" id="mode-cross">× Mark Empty</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <div class="overlay" id="overlay">
+    <div class="modal">
+      <div class="ov-badge" id="ov-badge"></div>
+      <h2 id="ov-title"></h2>
+      <p id="ov-sub"></p>
+      <div class="ov-actions" id="ov-actions"></div>
+    </div>
+  </div>
+
+  <script src="./sim.js"></script>
+  <script src="./levels.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>

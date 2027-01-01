@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-31",
+  "updated_at": "2027-01-01",
   "rules": {
     "count_per_run": 2,
     "concept": "Draw from past/present well-known games/themes AND/OR popular modern casual mobile games, with a genuinely unique turn-to-turn gameplay twist or 2-game mashup. Never ship a thin reskin or quota wrapper.",
@@ -108,6 +108,24 @@
       "twist": "Match identical tiles along clear rows/columns or slide tiles into open lanes to unblock and align pairs under a tight move cap",
       "revive_hook": "Zero-move near-miss ('1 pair left!') offers +4 Moves & Auto-Pair for 50 play coins",
       "added_at": "2026-12-31",
+      "status": "pending"
+    },
+    {
+      "slug": "blast_drop",
+      "title": "Blast Drop",
+      "base_games": "Toon Blast / Royal Match × Rocket Crafting",
+      "twist": "Tap 2+ matching tiles to drop gravity blocks and chip adjacent armored crates; clearing 4+ crafts a Row/Col Rocket right on the tapped cell to pierce full lines",
+      "revive_hook": "Tight +2-move budget triggers '1 crate left!' near-miss with +4 Extra Moves (or Drop Rocket +3 Moves on deadlock) for 50 play coins",
+      "added_at": "2027-01-01",
+      "status": "pending"
+    },
+    {
+      "slug": "cross_fill",
+      "title": "Cross Fill",
+      "base_games": "Nonogram / Picross × Auto-Cross Chain Deduction",
+      "twist": "Clue-guided 5×5 picture grid where completing any row or column automatically crosses out remaining empties for snappy chain deductions under 3-heart stakes",
+      "revive_hook": "Zero-heart near-miss ('1 tile left!') offers +2 Hearts & Reveal Hint Tile for 50 play coins",
+      "added_at": "2027-01-01",
       "status": "pending"
     }
   ],

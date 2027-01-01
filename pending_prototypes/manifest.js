@@ -97,5 +97,27 @@ window.PENDING_PROTOTYPES = [
     addedAt: "2026-12-31",
     status: "pending",
     path: "./slide_pair/"
+  },
+  {
+    slug: "blast_drop",
+    title: "Blast Drop",
+    baseGames: "Toon Blast / Royal Match × Rocket Crafting",
+    twist: "Tap 2+ matching tiles to drop gravity blocks and chip adjacent armored crates; clearing 4+ crafts a Row/Col Rocket right on the tapped cell.",
+    reviveHook: "Tight +2-move budget triggers '1 crate left!' near-miss with +4 Extra Moves (or Drop Rocket +3 Moves) for 50 coins.",
+    levels: 5,
+    addedAt: "2027-01-01",
+    status: "pending",
+    path: "./blast_drop/"
+  },
+  {
+    slug: "cross_fill",
+    title: "Cross Fill",
+    baseGames: "Nonogram / Picross × Auto-Cross Chain Deduction",
+    twist: "Clue-guided 5×5 picture grid where completing any row or column automatically crosses out remaining empties under 3-heart stakes.",
+    reviveHook: "Zero-heart near-miss ('1 tile left!') offers +2 Hearts & Reveal Hint Tile for 50 coins.",
+    levels: 5,
+    addedAt: "2027-01-01",
+    status: "pending",
+    path: "./cross_fill/"
   }
 ];
