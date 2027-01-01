@@ -22,6 +22,26 @@ Anything else a game needs (scripts, source art, tools) stays in its own folder.
 2. Add a square `cover.webp`, about 640 px wide.
 3. Add an entry to `prototypes.js`. The game with the newest date is featured at the top.
 
+## Always show the newest version
+
+GitHub Pages tells browsers to keep files for 10 minutes, so after a push a normal refresh can still show the old game. Two small files fix that:
+
+- `sw.js` is a service worker: a script the browser keeps running between the page and the server. For every file, on every load, it makes the browser ask GitHub "has this changed?" Unchanged files are not downloaded again, so loading stays fast. Without internet it uses the saved copy.
+- `fresh.js` turns `sw.js` on. Every page loads it.
+
+To use it on another GitHub Pages site:
+
+1. Copy `sw.js` and `fresh.js` next to the main `index.html`. Keep them together at the top of the site, because `sw.js` only covers its own folder and the folders inside it.
+2. Put `<script src="fresh.js"></script>` before `</body>` on every page. Pages in subfolders need the path up to it, such as `../../fresh.js`.
+3. Push, then open the site once to turn it on. That first visit can still show an old copy. From the next load on, it is always the newest.
+
+Good to know:
+
+- GitHub needs about a minute after a push to publish. Refreshing before that shows the old version.
+- A page that is already open does not change by itself. It has to be refreshed.
+- It only works on a website (https or localhost), not when a file is opened straight from disk.
+- To check that it is on, open the browser's developer tools, then Application, then Service workers. `sw.js` should say "activated".
+
 ## Tools
 
 - `prototypes/dam_break/tools/check_levels.js` plays every Lava Break level without graphics and reports the fewest bombs needed, how often a careless and a sensible player win, and how many monsters are left when they lose. Run it with Node after changing a level or the rules in `sim.js`. It takes up to a minute a level, so give it a level number and run several at once.
